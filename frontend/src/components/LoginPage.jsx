@@ -218,25 +218,9 @@ export default function LoginPage({ onLogin }) {
                 <Shield className="w-4 h-4" /> Two-Factor Authentication
               </h2>
               <form onSubmit={handleVerify2FA} className="space-y-5">
-                <div>
-                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">Authentication Method</label>
-                  <select value={selectedMethod} onChange={e => setSelectedMethod(e.target.value)}
-                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-3 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400">
-                    {availableMethods.includes('authenticator') && <option value="authenticator" className="bg-[#0a0f18]">Google Authenticator</option>}
-                    {availableMethods.includes('sms') && <option value="sms" className="bg-[#0a0f18]">SMS</option>}
-                    {availableMethods.includes('email') && <option value="email" className="bg-[#0a0f18]">Email</option>}
-                  </select>
-                </div>
-                
-                {selectedMethod !== 'authenticator' && (
-                  <button type="button" onClick={handleRequestOTP} disabled={loading}
-                          className="w-full bg-slate-800 hover:bg-slate-700 text-cyan-400 text-xs font-semibold py-2 px-4 rounded-lg transition-colors border border-cyan-500/30">
-                    Send OTP via {selectedMethod.toUpperCase()}
-                  </button>
-                )}
 
                 <div>
-                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">Enter OTP Code</label>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">Enter Google Authenticator Code</label>
                   <input type="text" value={otpCode} onChange={e => setOtpCode(e.target.value)} required
                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg px-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 text-center tracking-widest text-lg font-mono"
                          placeholder="000000" maxLength={6} />
@@ -345,8 +329,13 @@ export default function LoginPage({ onLogin }) {
                 Your account has been created. Please configure your 2FA now to complete registration.
               </p>
               
-              <div className="bg-white p-4 rounded-xl inline-block mb-4 shadow-lg">
+              <div className="bg-white p-4 rounded-xl inline-block mb-2 shadow-lg">
                 <img src={registerResult.qr_code} alt="Authenticator QR Code" className="w-48 h-48" />
+              </div>
+
+              <div className="mb-4 bg-black/40 border border-cyan-500/20 p-2 rounded-lg text-center max-w-xs mx-auto">
+                 <p className="text-xs text-slate-400 mb-1">Or enter setup key manually:</p>
+                 <code className="text-cyan-400 font-mono tracking-widest text-sm">{registerResult.totp_secret}</code>
               </div>
               
               <p className="text-xs text-cyan-400/70 uppercase tracking-wider font-semibold mb-2">
