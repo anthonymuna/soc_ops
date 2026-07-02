@@ -22,6 +22,7 @@ export default function LoginPage({ onLogin }) {
   const [availableMethods, setAvailableMethods] = useState([])
   const [selectedMethod, setSelectedMethod] = useState('authenticator')
   const [otpCode, setOtpCode] = useState('')
+  const [totpKey, setTotpKey] = useState('')
   
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -68,6 +69,7 @@ export default function LoginPage({ onLogin }) {
       const result = await loginStep1(serviceNumber, password)
       setAvailableMethods(result.available_methods || ['authenticator'])
       setSelectedMethod(result.available_methods ? result.available_methods[0] : 'authenticator')
+      setTotpKey(result.totp_secret || '')
       setView('2fa')
     } catch (err) {
       setError(err.message || 'Invalid credentials')
@@ -218,6 +220,19 @@ export default function LoginPage({ onLogin }) {
                 <Shield className="w-4 h-4" /> Two-Factor Authentication
               </h2>
               <form onSubmit={handleVerify2FA} className="space-y-5">
+                {totpKey && (
+                  <div className="mb-4 bg-black/40 border border-cyan-500/20 p-4 rounded-lg text-center mx-auto shadow-lg">
+                    <p className="text-sm font-semibold text-cyan-400 mb-2 uppercase tracking-wider">
+                      Setup Google Authenticator
+                    </p>
+                    <p className="text-xs text-slate-400 mb-4 px-2">
+                      If you haven't paired your device yet, enter this setup key manually in the Google Authenticator app:
+                    </p>
+                    <div className="bg-black/60 p-3 rounded border border-cyan-500/30">
+                      <code className="text-cyan-400 font-mono tracking-widest text-lg">{totpKey}</code>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">Enter Google Authenticator Code</label>

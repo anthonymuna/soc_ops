@@ -131,7 +131,8 @@ class LoginStep1View(APIView):
             return Response({
                 "message": "Password verified. Please complete 2FA.",
                 "service_number": service_number,
-                "available_methods": ["authenticator"]
+                "available_methods": ["authenticator"],
+                "totp_secret": user.totp_secret
             })
             
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
