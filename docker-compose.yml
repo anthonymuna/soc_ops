@@ -175,7 +175,7 @@ services:
     restart: unless-stopped
 
   ml_service:
-    build: ./ml_service
+    image: ghcr.io/anthonymuna/soc_ops/ml_service:latest
     container_name: syndicate4-ml
     ports:
       - "8000:8000"
@@ -215,7 +215,7 @@ services:
       start_period: 60s
 
   django_api:
-    build: ./django_api
+    image: ghcr.io/anthonymuna/soc_ops/django_api:latest
     container_name: syndicate4-django
     ports:
       - "8088:8080"
@@ -288,7 +288,7 @@ services:
       start_period: 30s
 
   ngao_brain:
-    build: ./ngao_brain
+    image: ghcr.io/anthonymuna/soc_ops/ngao_brain:latest
     container_name: syndicate4-brain
     ports:
       - "9000:9000"
