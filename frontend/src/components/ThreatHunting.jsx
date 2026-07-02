@@ -2,9 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Shield, Play, Terminal, Database, Activity, Folder, Brain, Plus, 
   Search, CheckCircle, AlertTriangle, AlertCircle, RefreshCw, Trash2, 
-  X, ChevronRight, BookOpen, Clock, Globe, ArrowRight, Save, Check
+  X, ChevronRight, BookOpen, Clock, Globe, ArrowRight, Save, Check, Info
 } from 'lucide-react';
 import { getToken } from '../auth';
+import { getAgentName, getSrcIp, getDstIp } from '../utils/fieldExtractor';
 
 const ThreatHunting = ({ onUnauth }) => {
   const [activeTab, setActiveTab] = useState('workbench'); // workbench | hypotheses | baselines | campaigns | ai_assistant
@@ -757,10 +758,10 @@ const ThreatHunting = ({ onUnauth }) => {
                           <td className="py-3 text-slate-400 whitespace-nowrap">
                             {hit.ml_detected_at ? new Date(hit.ml_detected_at).toLocaleString() : new Date(hit.timestamp || hit['@timestamp']).toLocaleString()}
                           </td>
-                          <td className="py-3 text-slate-300 font-semibold">{hit.agent_name || hit.agent?.name || 'unknown'}</td>
-                          <td className="py-3 text-cyan-400 font-bold">{hit.event_type || hit.location || 'syscheck'}</td>
-                          <td className="py-3 text-slate-300">{hit.src_ip || 'N/A'}</td>
-                          <td className="py-3 text-slate-300">{hit.dst_ip || 'N/A'}</td>
+                          <td className="py-3 text-slate-300 font-semibold">{getAgentName(hit)}</td>
+                          <td className="py-3 text-cyan-400 font-bold">{hit.ml_rf_class || hit.event_type || hit.location || 'syscheck'}</td>
+                          <td className="py-3 text-slate-300">{getSrcIp(hit) || 'N/A'}</td>
+                          <td className="py-3 text-slate-300">{getDstIp(hit) || 'N/A'}</td>
                           <td className="py-3">
                             <span className={`px-2 py-0.5 rounded border text-[9px] font-bold uppercase ${getSeverityColor(hit.ml_severity || hit.severity)}`}>
                               {hit.ml_severity || hit.severity || 'low'}
@@ -924,9 +925,9 @@ const ThreatHunting = ({ onUnauth }) => {
                             <tbody className="divide-y divide-[#1e2d3d]/50 font-mono text-[11px]">
                               {hypothesisResults.hits.slice(0, 10).map((h, i) => (
                                 <tr key={i} className="hover:bg-[#121b28]/30">
-                                  <td className="p-2.5 text-slate-400 whitespace-nowrap">{h.ml_detected_at ? new Date(h.ml_detected_at).toLocaleString() : 'N/A'}</td>
-                                  <td className="p-2.5 text-slate-300 font-semibold">{h.agent_name || 'unknown'}</td>
-                                  <td className="p-2.5 text-slate-300">{h.src_ip || 'N/A'}</td>
+                                  <td className="p-2.5 text-slate-400 whitespace-nowrap">{new Date(h.ml_detected_at || h['@timestamp']).toLocaleString()}</td>
+                                  <td className="p-2.5 text-slate-300 font-semibold">{getAgentName(h)}</td>
+                                  <td className="p-2.5 text-slate-300">{getSrcIp(h) || 'N/A'}</td>
                                   <td className="p-2.5 text-cyan-400 font-bold uppercase">{h.ml_rf_class || 'probe'}</td>
                                 </tr>
                               ))}
@@ -1216,9 +1217,9 @@ const ThreatHunting = ({ onUnauth }) => {
                                 "{f.analyst_notes}"
                               </div>
                             )}
-                            <div className="flex items-center gap-4 pt-1.5 border-t border-slate-800/40 text-[9px] text-slate-500 font-mono">
-                              <span>Agent: {f.agent_name || 'N/A'}</span>
-                              <span>Source IP: {f.src_ip || 'N/A'}</span>
+                            <div className="flex flex-col gap-1 text-[10px] text-slate-500 font-mono">
+                              <span>Agent: {getAgentName(f)}</span>
+                              <span>Source IP: {getSrcIp(f) || 'N/A'}</span>
                               <span>Registered by: {f.created_by_username || 'system'}</span>
                             </div>
                           </div>

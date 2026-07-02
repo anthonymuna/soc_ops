@@ -235,6 +235,9 @@ services:
       - VIRUSTOTAL_API_KEY=${VIRUSTOTAL_API_KEY:-}
       - ENRICHMENT_TTL_HOURS=24
       - DJANGO_SKIP_WORKER=0
+      - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}
+      - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}
+      - TWILIO_VERIFY_SERVICE_SID=${TWILIO_VERIFY_SERVICE_SID}
     networks:
       - syndicate4
     depends_on:
@@ -245,6 +248,12 @@ services:
       elasticsearch:
         condition: service_healthy
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:8080/api/auth/login/ > /dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
 
   responder:
     build: ./responder
@@ -315,19 +324,15 @@ services:
   frontend:
     build:
       context: ./frontend
-      target: build
     container_name: syndicate4-frontend
     ports:
       - "3000:3000"
       - "80:3000"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-    command: npm run dev -- --host 0.0.0.0 --port 3000
     networks:
       - syndicate4
     depends_on:
-      - django_api
+      django_api:
+        condition: service_healthy
     restart: unless-stopped
 
 networks:

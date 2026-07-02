@@ -98,8 +98,21 @@ export default function MitreHeatmap({ history, selectedMitreId, onSelectMitreId
       <div className="grid grid-cols-8 gap-2 h-full">
         {columns.map(tactic => (
           <div key={tactic.id} className="flex flex-col h-full border border-slate-800/50 rounded-lg overflow-hidden bg-[#0c1322]">
-            <div className="text-center py-2 border-b border-slate-800/60 bg-slate-800/30">
-              <span className="text-[10px] font-mono text-slate-300">{tactic.id}</span>
+            <div 
+              onClick={() => {
+                if (onSelectMitreId) {
+                  onSelectMitreId(selectedMitreId === tactic.id ? null : tactic.id);
+                }
+              }}
+              className={`text-center py-2 px-1 border-b border-slate-800/60 cursor-pointer transition-colors duration-200 ${
+                selectedMitreId === tactic.id 
+                  ? 'bg-teal-500/25 text-teal-200 border-teal-500/50 font-bold' 
+                  : 'bg-slate-800/30 hover:bg-slate-800/50 text-slate-300'
+              }`}
+              title={tactic.name}
+            >
+              <div className="text-[9px] font-bold leading-none truncate max-w-full mb-0.5">{tactic.name}</div>
+              <span className="text-[8px] font-mono opacity-60">{tactic.id}</span>
             </div>
             
             <div className="p-2 space-y-2 flex-grow">

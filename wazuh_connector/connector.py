@@ -173,7 +173,7 @@ def fetch_wazuh_logs_from_ssh(file_path: str, minutes_back: int = 2) -> list[dic
         except json.JSONDecodeError:
             continue
         ts = _parse_wazuh_ts(alert.get("timestamp", ""))
-        if ts is None or ts >= since:
+        if ts is not None and ts >= since:
             alerts.append(alert)
     return alerts
 

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo } from 'react'
+import { getSrcIp, getEventType } from '../utils/fieldExtractor'
 
 const MITRE = {
   T1046: 'Network Scan', T1110: 'Brute Force', 'T1110.001': 'Brute Force',
@@ -21,19 +22,26 @@ const SEV = {
 export default function AlertFeed({ alerts, filter }) {
   const filtered = alerts.filter(a => filter === 'all' || a.ml_severity === filter)
   
-  // Group duplicate consecutive events for cleanliness
-  const dedupedFiltered = []
-  for (const item of filtered) {
-    const last = dedupedFiltered[dedupedFiltered.length - 1]
-    const currentSig = `${item.event_type}-${item.src_ip}-${item.ml_severity}`
-    const lastSig = last ? `${last.event_type}-${last.src_ip}-${last.ml_severity}` : null
+  const dedupedFiltered = useMemo(() => {
+    const result = []
+    for (const item of filtered) {
+      const last = result[result.length - 1]
+      const currentSrcIp = getSrcIp(item)
+      const currentEventType = getEventType(item)
+      const currentSig = `${currentEventType}-${currentSrcIp}-${item.ml_severity}`
+      
+      const lastSrcIp = last ? getSrcIp(last) : null
+      const lastEventType = last ? getEventType(last) : null
+      const lastSig = last ? `${lastEventType}-${lastSrcIp}-${last.ml_severity}` : null
     
-    if (lastSig === currentSig) {
-      last._count = (last._count || 1) + 1
-    } else {
-      dedupedFiltered.push({ ...item, _count: 1 })
+      if (lastSig === currentSig) {
+        last._count = (last._count || 1) + 1
+      } else {
+        result.push({ ...item, _count: 1 })
+      }
     }
-  }
+    return result;
+  }, [filtered])
 
   return (
     <div className="flex flex-col h-full bg-[#0c1322] rounded-xl border border-slate-800">

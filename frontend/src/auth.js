@@ -16,20 +16,61 @@ export function isLoggedIn() {
   return Boolean(sessionStorage.getItem(TOKEN_KEY))
 }
 
-export async function login(username, password) {
+export async function loginStep1(service_number, password) {
   const r = await fetch('/api/auth/login/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ service_number, password }),
   })
   if (!r.ok) {
     const err = await r.json().catch(() => ({}))
-    throw new Error(err.detail || 'Login failed')
+    throw new Error(err.error || err.detail || 'Login failed')
+  }
+  return await r.json()
+}
+
+export async function requestOTP(service_number, method) {
+  const r = await fetch('/api/auth/request-otp/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ service_number, method }),
+  })
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}))
+    throw new Error(err.error || 'Failed to request OTP')
+  }
+  return await r.json()
+}
+
+export async function loginStep2(service_number, code, method) {
+  const r = await fetch('/api/auth/login-2fa/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ service_number, code, method }),
+  })
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}))
+    throw new Error(err.error || 'Verification failed')
   }
   const data = await r.json()
   const token = data.access || data.token
   setToken(token)
   return token
+}
+
+export async function registerUser(userData) {
+  const r = await fetch('/api/auth/register/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(userData),
+  })
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}))
+    // Could be validation errors object
+    const errMsg = Object.values(err).flat().join(', ') || 'Registration failed'
+    throw new Error(errMsg)
+  }
+  return await r.json()
 }
 
 export async function updateUserCards(cards) {

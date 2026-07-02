@@ -1,19 +1,45 @@
-import { useState } from 'react'
-import { Shield, Lock, User, AlertCircle, Settings, ArrowLeft, Cpu } from 'lucide-react'
-import { login } from '../auth'
+import { useState, useEffect } from 'react'
+import { Shield, Lock, User, AlertCircle, Cpu, Mail, Phone, QrCode } from 'lucide-react'
+import { loginStep1, loginStep2, requestOTP, registerUser } from '../auth'
 
 export default function LoginPage({ onLogin }) {
+  const [view, setView] = useState('login') // 'login', 'register', '2fa', 'register_success'
+  
+  // Login State
   const [role, setRole] = useState('user')
-
-  const [username, setUsername] = useState('')
+  const [serviceNumber, setServiceNumber] = useState('')
   const [password, setPassword] = useState('')
+  
+  // Register State
+  const [regData, setRegData] = useState({
+    name: '', service_number: '', rank: '', service: 'Kenya Army',
+    unit: '', role: 'Soc Analyst', email: '', phone_number: '',
+    password: '', confirm_password: ''
+  })
+  const [registerResult, setRegisterResult] = useState(null)
+  
+  // 2FA State
+  const [availableMethods, setAvailableMethods] = useState([])
+  const [selectedMethod, setSelectedMethod] = useState('authenticator')
+  const [otpCode, setOtpCode] = useState('')
+  
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
 
-  async function handleSubmit(e) {
+  useEffect(() => {
+    // Check if redirected from email verification
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('verified') === 'true') {
+      setSuccess("Account is verified.");
+    } else if (params.get('verified') === 'false') {
+      setError("Email verification failed or link expired.");
+    }
+  }, []);
+
+  async function handleLogin(e) {
     e.preventDefault()
     if (role === 'admin') {
-      // Create an invisible form to submit directly to the Django SSO endpoint
       const form = document.createElement('form')
       form.method = 'POST'
       form.action = `http://${window.location.hostname}:8088/api/auth/admin-sso/`
@@ -21,7 +47,7 @@ export default function LoginPage({ onLogin }) {
       const userField = document.createElement('input')
       userField.type = 'hidden'
       userField.name = 'username'
-      userField.value = username
+      userField.value = serviceNumber
       form.appendChild(userField)
 
       const passField = document.createElement('input')
@@ -36,12 +62,61 @@ export default function LoginPage({ onLogin }) {
     }
 
     setError('')
+    setSuccess('')
     setLoading(true)
     try {
-      await login(username, password)
-      onLogin()
+      const result = await loginStep1(serviceNumber, password)
+      setAvailableMethods(result.available_methods || ['authenticator'])
+      setSelectedMethod(result.available_methods ? result.available_methods[0] : 'authenticator')
+      setView('2fa')
     } catch (err) {
       setError(err.message || 'Invalid credentials')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleRequestOTP() {
+    setError('')
+    setSuccess('')
+    setLoading(true)
+    try {
+      await requestOTP(serviceNumber, selectedMethod)
+      setSuccess(`OTP sent via ${selectedMethod}`)
+    } catch (err) {
+      setError(err.message || 'Failed to send OTP')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleVerify2FA(e) {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      await loginStep2(serviceNumber, otpCode, selectedMethod)
+      onLogin()
+    } catch (err) {
+      setError(err.message || 'Invalid OTP')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleRegister(e) {
+    e.preventDefault()
+    setError('')
+    setSuccess('')
+    setLoading(true)
+    try {
+      const result = await registerUser(regData)
+      setRegisterResult(result)
+      setServiceNumber(regData.service_number)
+      setSelectedMethod('authenticator')
+      setView('register_success')
+    } catch (err) {
+      setError(err.message || 'Registration failed')
     } finally {
       setLoading(false)
     }
@@ -54,7 +129,7 @@ export default function LoginPage({ onLogin }) {
                         w-96 h-96 bg-sky-500/5 dark:bg-cyan-500/5 rounded-full blur-3xl" />
       </div>
 
-      <div className="relative w-full max-w-sm">
+      <div className={`relative w-full ${view === 'register' ? 'max-w-2xl' : 'max-w-sm'}`}>
         {/* Header */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-20 h-20 mb-4 bg-white/5 rounded-xl">
@@ -68,109 +143,240 @@ export default function LoginPage({ onLogin }) {
           </p>
         </div>
 
-        {/* Card */}
+        {/* Success / Error Banners */}
+        {success === "Account is verified." && (
+          <div className="mb-4 p-3 bg-green-500/20 border border-green-500/50 rounded-lg flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full bg-green-400" />
+            <p className="text-sm text-green-400 font-medium">{success}</p>
+          </div>
+        )}
+        {success && success !== "Account is verified." && (
+          <div className="mb-4 p-3 bg-cyan-500/10 border border-cyan-500/30 rounded-lg text-sm text-cyan-400">
+            {success}
+          </div>
+        )}
+        {error && (
+          <div className="mb-4 p-3 bg-red-500/10 border border-red-500/30 rounded-lg flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
+            <p className="text-sm text-red-400">{error}</p>
+          </div>
+        )}
+
+        {/* Main Card */}
         <div className="bg-soc-panel border border-soc-border rounded-xl p-6 shadow-lg">
             
-            <h2 className="text-sm font-semibold text-cyan-400 uppercase tracking-widest mb-6 flex items-center gap-2">
-              <Cpu className="w-4 h-4" /> System Authentication
-            </h2>
-
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div>
-                <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">
-                  Access Level
-                </label>
-                <div className="relative group">
-                  <Shield className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-500/50 group-focus-within:text-cyan-400 transition-colors pointer-events-none" />
-                  <select
-                    value={role}
-                    onChange={e => setRole(e.target.value)}
-                    className="w-full bg-black/40 border border-cyan-500/20 rounded-lg pl-10 pr-3 py-3
-                              text-sm text-cyan-100 placeholder-slate-600 appearance-none cursor-pointer
-                              focus:outline-none focus:border-cyan-400
-                              focus:ring-1 focus:ring-cyan-400/30
-                              transition-all"
-                  >
-                    <option value="user" className="bg-[#0a0f18] text-cyan-100">SOC Analyst (User)</option>
-                    <option value="admin" className="bg-[#0a0f18] text-cyan-100">System Admin</option>
+          {/* LOGIN VIEW */}
+          {view === 'login' && (
+            <>
+              <h2 className="text-sm font-semibold text-cyan-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                <Cpu className="w-4 h-4" /> System Login
+              </h2>
+              <form onSubmit={handleLogin} className="space-y-5">
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">Access Level</label>
+                  <select value={role} onChange={e => setRole(e.target.value)}
+                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-3 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400">
+                    <option value="user" className="bg-[#0a0f18]">SOC Personnel</option>
+                    <option value="admin" className="bg-[#0a0f18]">System Admin</option>
                   </select>
-                  <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none">
-                    <svg className="w-4 h-4 text-cyan-500/50 group-focus-within:text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                </div>
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">Service Number / Username</label>
+                  <div className="relative group">
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-500/50" />
+                    <input type="text" value={serviceNumber} onChange={e => setServiceNumber(e.target.value)} required
+                           className="w-full bg-black/40 border border-cyan-500/20 rounded-lg pl-10 pr-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400"
+                           placeholder="Enter service number" />
                   </div>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">
-                  Username
-                </label>
-                <div className="relative group">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-500/50 group-focus-within:text-cyan-400 transition-colors pointer-events-none" />
-                  <input
-                    type="text"
-                    value={username}
-                    onChange={e => setUsername(e.target.value)}
-                    required
-                    autoFocus
-                    autoComplete="username"
-                    className="w-full bg-black/40 border border-cyan-500/20 rounded-lg pl-10 pr-3 py-3
-                              text-sm text-cyan-100 placeholder-slate-600
-                              focus:outline-none focus:border-cyan-400
-                              focus:ring-1 focus:ring-cyan-400/30
-                              transition-all"
-                    placeholder="Enter your username"
-                  />
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">Password</label>
+                  <div className="relative group">
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-500/50" />
+                    <input type="password" value={password} onChange={e => setPassword(e.target.value)} required
+                           className="w-full bg-black/40 border border-cyan-500/20 rounded-lg pl-10 pr-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400"
+                           placeholder="••••••••" />
+                  </div>
                 </div>
+                <button type="submit" disabled={loading}
+                        className="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
+                  {loading ? 'Authenticating...' : 'Login'}
+                </button>
+              </form>
+              <div className="mt-4 text-center">
+                <button onClick={() => setView('register')} className="text-xs text-cyan-500 hover:text-cyan-400 transition-colors">
+                  Don't have an account? Register here.
+                </button>
               </div>
+            </>
+          )}
 
-              <div>
-                <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">
-                  Password
-                </label>
-                <div className="relative group">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cyan-500/50 group-focus-within:text-cyan-400 transition-colors pointer-events-none" />
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    required
-                    autoComplete="current-password"
-                    className="w-full bg-black/40 border border-cyan-500/20 rounded-lg pl-10 pr-3 py-3
-                              text-sm text-cyan-100 placeholder-slate-600
-                              focus:outline-none focus:border-cyan-400
-                              focus:ring-1 focus:ring-cyan-400/30
-                              transition-all"
-                    placeholder="••••••••"
-                  />
+          {/* 2FA VIEW */}
+          {view === '2fa' && (
+            <>
+              <h2 className="text-sm font-semibold text-cyan-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                <Shield className="w-4 h-4" /> Two-Factor Authentication
+              </h2>
+              <form onSubmit={handleVerify2FA} className="space-y-5">
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">Authentication Method</label>
+                  <select value={selectedMethod} onChange={e => setSelectedMethod(e.target.value)}
+                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-3 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400">
+                    {availableMethods.includes('authenticator') && <option value="authenticator" className="bg-[#0a0f18]">Google Authenticator</option>}
+                    {availableMethods.includes('sms') && <option value="sms" className="bg-[#0a0f18]">SMS</option>}
+                    {availableMethods.includes('email') && <option value="email" className="bg-[#0a0f18]">Email</option>}
+                  </select>
                 </div>
+                
+                {selectedMethod !== 'authenticator' && (
+                  <button type="button" onClick={handleRequestOTP} disabled={loading}
+                          className="w-full bg-slate-800 hover:bg-slate-700 text-cyan-400 text-xs font-semibold py-2 px-4 rounded-lg transition-colors border border-cyan-500/30">
+                    Send OTP via {selectedMethod.toUpperCase()}
+                  </button>
+                )}
+
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">Enter OTP Code</label>
+                  <input type="text" value={otpCode} onChange={e => setOtpCode(e.target.value)} required
+                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg px-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 text-center tracking-widest text-lg font-mono"
+                         placeholder="000000" maxLength={6} />
+                </div>
+                <button type="submit" disabled={loading}
+                        className="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
+                  {loading ? 'Verifying...' : 'Verify & Login'}
+                </button>
+              </form>
+              <div className="mt-4 text-center">
+                <button onClick={() => setView('login')} className="text-xs text-slate-400 hover:text-slate-300 transition-colors">
+                  Cancel
+                </button>
               </div>
+            </>
+          )}
 
-              {error && (
-                <div className="flex items-center gap-2 rounded-lg px-4 py-3 text-xs
-                              bg-rose-500/10 border border-rose-500/30 text-rose-400">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  {error}
+          {/* REGISTER VIEW */}
+          {view === 'register' && (
+            <>
+              <h2 className="text-sm font-semibold text-cyan-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                <User className="w-4 h-4" /> Personnel Registration
+              </h2>
+              <form onSubmit={handleRegister} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Full Name</label>
+                  <input type="text" value={regData.name} onChange={e => setRegData({...regData, name: e.target.value})} required
+                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
                 </div>
-              )}
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Service Number</label>
+                  <input type="text" value={regData.service_number} onChange={e => setRegData({...regData, service_number: e.target.value})} required
+                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
+                </div>
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Rank</label>
+                  <input type="text" value={regData.rank} onChange={e => setRegData({...regData, rank: e.target.value})} required
+                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
+                </div>
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Service</label>
+                  <select value={regData.service} onChange={e => setRegData({...regData, service: e.target.value})}
+                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400">
+                    <option value="Kenya Army" className="bg-[#0a0f18]">Kenya Army</option>
+                    <option value="Kenya Navy" className="bg-[#0a0f18]">Kenya Navy</option>
+                    <option value="Kenya Airforce" className="bg-[#0a0f18]">Kenya Airforce</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Unit</label>
+                  <input type="text" value={regData.unit} onChange={e => setRegData({...regData, unit: e.target.value})} required
+                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
+                </div>
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Role</label>
+                  <select value={regData.role} onChange={e => setRegData({...regData, role: e.target.value})}
+                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400">
+                    <option value="Soc Analyst" className="bg-[#0a0f18]">Soc Analyst</option>
+                    <option value="Soldier" className="bg-[#0a0f18]">Soldier</option>
+                    <option value="Executive" className="bg-[#0a0f18]">Executive</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Email Address</label>
+                  <input type="email" value={regData.email} onChange={e => setRegData({...regData, email: e.target.value})} required
+                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
+                </div>
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Phone Number</label>
+                  <input type="text" value={regData.phone_number} onChange={e => setRegData({...regData, phone_number: e.target.value})} required placeholder="+254..."
+                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
+                </div>
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Password</label>
+                  <input type="password" value={regData.password} onChange={e => setRegData({...regData, password: e.target.value})} required
+                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
+                </div>
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Confirm Password</label>
+                  <input type="password" value={regData.confirm_password} onChange={e => setRegData({...regData, confirm_password: e.target.value})} required
+                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
+                </div>
+                
+                <div className="md:col-span-2 pt-4">
+                  <button type="submit" disabled={loading}
+                          className="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
+                    {loading ? 'Processing...' : 'Submit Registration'}
+                  </button>
+                </div>
+              </form>
+              <div className="mt-4 text-center">
+                <button onClick={() => setView('login')} className="text-xs text-slate-400 hover:text-slate-300 transition-colors">
+                  Already have an account? Login.
+                </button>
+              </div>
+            </>
+          )}
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full font-bold text-sm rounded-lg py-3.5 transition-all duration-300
-                          bg-cyan-500/10 hover:bg-cyan-400/20
-                          border border-cyan-400/30 hover:border-cyan-400/60
-                          text-cyan-400 hover:text-cyan-300 hover:shadow-[0_0_20px_rgba(0,255,255,0.2)]
-                          disabled:opacity-50 disabled:cursor-not-allowed
-                          focus:outline-none focus:ring-2 focus:ring-cyan-400/40 tracking-wider uppercase mt-2"
-              >
-                {loading ? 'Authenticating...' : (role === 'admin' ? 'Go to Admin Portal' : 'Initialize Session')}
-              </button>
-            </form>
+          {/* REGISTER SUCCESS VIEW */}
+          {view === 'register_success' && registerResult && (
+            <div className="text-center">
+              <h2 className="text-lg font-bold text-green-400 mb-4 flex items-center justify-center gap-2">
+                <Shield className="w-5 h-5" /> Registration Successful
+              </h2>
+              <p className="text-sm text-slate-300 mb-6">
+                Your account has been created. Please configure your 2FA now to complete registration.
+              </p>
+              
+              <div className="bg-white p-4 rounded-xl inline-block mb-4 shadow-lg">
+                <img src={registerResult.qr_code} alt="Authenticator QR Code" className="w-48 h-48" />
+              </div>
+              
+              <p className="text-xs text-cyan-400/70 uppercase tracking-wider font-semibold mb-2">
+                Pair Google Authenticator
+              </p>
+              <p className="text-sm text-slate-400 mb-6 px-4">
+                Scan this QR code with Google Authenticator. Then, enter the 6-digit code below to verify and log in.
+              </p>
+
+              <form onSubmit={handleVerify2FA} className="space-y-4 text-left">
+                <div>
+                  <input type="text" value={otpCode} onChange={e => setOtpCode(e.target.value)} required
+                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg px-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 text-center tracking-widest text-lg font-mono"
+                         placeholder="000000" maxLength={6} />
+                </div>
+                <button type="submit" disabled={loading}
+                        className="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
+                  {loading ? 'Verifying...' : 'Verify & Login'}
+                </button>
+              </form>
+              
+              <div className="mt-4 text-center">
+                <button onClick={() => setView('login')} className="text-xs text-slate-400 hover:text-slate-300 transition-colors">
+                  Skip for now & Return to Login
+                </button>
+              </div>
+            </div>
+          )}
+
         </div>
-
-        <p className="text-center text-slate-400 text-[10px] mt-4 tracking-wider uppercase">
-          Restricted access · Authorized personnel only
-        </p>
       </div>
     </div>
   )

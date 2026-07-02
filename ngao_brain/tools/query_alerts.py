@@ -31,7 +31,14 @@ def query_alerts(src_ip: str = None, agent_name: str = None, severity: str = Non
     if severity and severity.lower() not in ignore_vals:
         must_clauses.append({"term": {"ml_severity.keyword": severity}})
     if mitre_id and mitre_id.lower() not in ignore_vals:
-        must_clauses.append({"term": {"mitre_id.keyword": mitre_id}})
+        must_clauses.append({
+            "bool": {
+                "should": [
+                    {"term": {"mitre_ids.keyword": mitre_id}},
+                    {"term": {"mitre_techniques.keyword": mitre_id}}
+                ]
+            }
+        })
     if event_type and event_type.lower() not in ignore_vals:
         must_clauses.append({"match": {"event_type": event_type}})
         

@@ -2,11 +2,12 @@ from django.urls import path
 from .views import (
     AlertsListView, AlertDetailView, AlertFeedbackView, AlertReportView, 
     PredictiveAnalysisView, ThreatIntelligenceView, ThreatActorDetailView, 
-    WhitelistIPView, TriggerEnrichmentView, ThreatIntelStatsView
+    WhitelistIPView, TriggerEnrichmentView, ThreatIntelStatsView, RawLogsListView
 )
 
 urlpatterns = [
     path('', AlertsListView.as_view(), name='alerts-list'),
+    path('raw-logs/', RawLogsListView.as_view(), name='raw-logs-list'),
     path('predictive-analysis/', PredictiveAnalysisView.as_view(), name='predictive-analysis'),
     path('threat-intelligence/', ThreatIntelligenceView.as_view(), name='threat-intelligence'),
     path('threat-intelligence/stats/', ThreatIntelStatsView.as_view(), name='threat-intel-stats'),

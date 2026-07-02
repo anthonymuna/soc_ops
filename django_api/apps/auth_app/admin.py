@@ -1,6 +1,5 @@
 from django import forms
 from django.contrib import admin
-from django.contrib.auth.admin import UserAdmin
 from .models import SOCUser
 
 CARD_CHOICES = [
@@ -33,9 +32,20 @@ class SOCUserForm(forms.ModelForm):
     def clean_visible_cards(self):
         return list(self.cleaned_data.get('visible_cards', []))
 
-class SOCUserAdmin(UserAdmin):
+class SOCUserAdmin(admin.ModelAdmin):
     form = SOCUserForm
-    fieldsets = UserAdmin.fieldsets + (
+    list_display = ('service_number', 'name', 'rank', 'service', 'role', 'is_staff', 'is_verified')
+    ordering = ('service_number',)
+    search_fields = ('service_number', 'name', 'email')
+    fieldsets = (
+        (None, {'fields': ('service_number', 'password')}),
+        ('Personal info', {'fields': ('name', 'email', 'phone_number')}),
+        ('Military info', {'fields': ('rank', 'service', 'unit', 'role')}),
+        ('Permissions', {
+            'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions'),
+        }),
+        ('Important dates', {'fields': ('last_login', 'date_joined')}),
+        ('Security', {'fields': ('is_verified', 'totp_secret')}),
         ('Dashboard Configuration', {'fields': ('visible_cards',)}),
     )
 

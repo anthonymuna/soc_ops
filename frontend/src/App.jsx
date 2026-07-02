@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { 
   Shield, AlertTriangle, Database, Cpu, Search, Bell, LogOut, 
   Settings, Layers, Map, Activity, Clock, FileText, Crosshair, ChevronDown, User as UserIcon, Brain
@@ -9,7 +9,7 @@ import LoginPage from './components/LoginPage'
 import AlertFeed from './components/AlertFeed'
 import MitreHeatmap from './components/MitreHeatmap'
 import TimelineChart from './components/TimelineChart'
-import SystemHealth from './components/SystemHealth'
+import MitreFilteredEvents from './components/MitreFilteredEvents'
 import TriageQueue from './components/TriageQueue'
 import ChatPanel from './components/ChatPanel'
 import ThreatIntelligence from './components/ThreatIntelligence'
@@ -18,6 +18,8 @@ import PredictiveAnalysis from './components/PredictiveAnalysis'
 import ReportGenerator from './components/ReportGenerator'
 import SettingsView from './components/Settings'
 import ThreatMap from './components/ThreatMap'
+import RawLogsViewer from './components/RawLogsViewer'
+import { getAgentName, getSrcIp, getDstIp, getAlertId } from './utils/fieldExtractor'
 
 const CONNECTORS = [
   { id: 'wazuh', label: 'Wazuh' },
@@ -90,15 +92,61 @@ function Dashboard({ onLogout, onUnauth }) {
   const [tab, setTab] = useState('dashboard')
   const [selectedMitreId, setSelectedMitreId] = useState(null)
   const [selectedConnector, setSelectedConnector] = useState('wazuh')
-  const [timeframe, setTimeframe] = useState('live')
+  const timeframe = 'all_time'
+  const [rawLogSearchTerm, setRawLogSearchTerm] = useState('')
   const { health, stats, alerts, history, error, lastTick } = useSOC(10000, onUnauth, selectedConnector, timeframe)
   const [alertFilter, setAlertFilter] = useState('all')
   const [savedAlerts, setSavedAlerts] = useState(new Set())
 
+  const filteredAlertsByMitre = useMemo(() => {
+    if (!selectedMitreId) return [];
+
+    const techToTactic = {
+      'T1046': 'TA0001', 'T1018': 'TA0001', 'T1049': 'TA0001',
+      'T1057': 'TA0002', 'T1082': 'TA0002', 'T1083': 'TA0002',
+      'T1078': 'TA0003', 'T1110': 'TA0003', 'T1110.001': 'TA0003',
+      'T1021': 'TA0006', 'T1041': 'TA0078',
+      'T1071': 'TA0004', 'T1105': 'TA0004',
+      'T1059': 'TA0005', 'T1068': 'TA0005',
+      'T1498': 'TA0007',
+    };
+
+    const evtMap = {
+      port_scan: 'T1046', brute_force: 'T1110', lateral_movement: 'T1021.002',
+      data_exfil: 'T1041', c2_beacon: 'T1071', recon: 'T1018',
+    };
+
+    return alerts.filter(alert => {
+      let alertTechs = [];
+      if (Array.isArray(alert.mitre_id)) alertTechs.push(...alert.mitre_id);
+      else if (typeof alert.mitre_id === 'string') alertTechs.push(alert.mitre_id);
+      
+      if (alertTechs.length === 0) {
+        const tech = alert.mitre_technique;
+        if (Array.isArray(tech)) {
+          alertTechs.push(...tech.filter(x => typeof x === 'string' && x.startsWith('T')));
+        } else if (typeof tech === 'string' && tech.startsWith('T')) {
+          alertTechs.push(tech);
+        }
+      }
+      
+      if (alertTechs.length === 0) {
+        const mapped = evtMap[alert.event_type];
+        if (mapped) alertTechs.push(mapped);
+      }
+
+      if (selectedMitreId.startsWith('TA')) {
+        return alertTechs.some(techId => techToTactic[techId] === selectedMitreId);
+      } else {
+        return alertTechs.includes(selectedMitreId);
+      }
+    });
+  }, [alerts, selectedMitreId]);
+
   const handleInvestigate = useCallback((alert) => {
     const mitreId = alert.mitre_id || 'T1059'
-    const srcIp = alert.src_ip || 'unknown'
-    const agent = alert.agent_name || (alert.agent && alert.agent.name) || alert.hostname || alert.computer_name || 'N/A'
+    const srcIp = getSrcIp(alert) || 'unknown'
+    const agent = getAgentName(alert)
     const eventType = alert.event_type || 'Anomaly'
     
     const msg = `Investigate alert: MITRE ID ${mitreId} (${eventType}) detected from agent "${agent}" (Source IP: ${srcIp}). Please analyze this incident.`
@@ -107,10 +155,13 @@ function Dashboard({ onLogout, onUnauth }) {
       detail: { message: msg }
     })
     window.dispatchEvent(event)
+
+    setRawLogSearchTerm(srcIp !== 'unknown' ? srcIp : agent || '')
+    setTab('raw_logs')
   }, [])
 
   const handleSaveIncident = useCallback(async (alert) => {
-    const alertId = alert.id || alert._id || `${alert.ml_detected_at}${alert.src_ip}${alert.event_type}`;
+    const alertId = getAlertId(alert);
     const token = getToken();
     if (!token) return;
     
@@ -138,6 +189,14 @@ function Dashboard({ onLogout, onUnauth }) {
     }
   }, []);
 
+  useEffect(() => {
+    if (tab !== 'incidents') return;
+    const unsaved = alerts.filter(a => !savedAlerts.has(getAlertId(a)));
+    if (unsaved.length > 0) {
+      unsaved.forEach(a => handleSaveIncident(a));
+    }
+  }, [alerts, savedAlerts, tab, handleSaveIncident]);
+
   return (
     <div className="min-h-screen flex flex-col bg-[#090d16] text-slate-100 font-sans">
       {/* Top Header */}
@@ -156,6 +215,7 @@ function Dashboard({ onLogout, onUnauth }) {
           {[
             { id: 'dashboard', icon: <Layers className="w-4 h-4" />, label: 'Dashboard' },
             { id: 'incidents', icon: <AlertTriangle className="w-4 h-4" />, label: 'Incidents' },
+            { id: 'raw_logs', icon: <Database className="w-4 h-4" />, label: 'Raw Logs' },
             { id: 'predictive_analysis', icon: <Brain className="w-4 h-4" />, label: 'Predictive Analysis' },
             { id: 'threat_intel', icon: <Activity className="w-4 h-4" />, label: 'Threat Intel' },
             { id: 'hunt', icon: <Crosshair className="w-4 h-4" />, label: 'Hunt' },
@@ -200,7 +260,8 @@ function Dashboard({ onLogout, onUnauth }) {
               ))}
             </div>
           </div>
-          
+
+
           <div className="flex items-center gap-3 pl-4 border-l border-slate-700/50">
             <div className="w-8 h-8 rounded-full bg-slate-700 flex items-center justify-center text-slate-300">
               <UserIcon className="w-4 h-4" />
@@ -304,14 +365,18 @@ function Dashboard({ onLogout, onUnauth }) {
                 <MitreHeatmap history={alerts} selectedMitreId={selectedMitreId} onSelectMitreId={setSelectedMitreId} />
               </div>
 
+              {/* MITRE Filtered Events (3 cols) */}
+              <div className="col-span-12 lg:col-span-3 h-[400px]">
+                <MitreFilteredEvents 
+                  selectedMitreId={selectedMitreId} 
+                  onClearFilter={() => setSelectedMitreId(null)} 
+                  filteredAlerts={filteredAlertsByMitre} 
+                />
+              </div>
+
               {/* Triage Queue (3 cols) */}
               <div className="col-span-12 lg:col-span-3 h-[400px] overflow-hidden">
                 <TriageQueue onUnauth={onUnauth} />
-              </div>
-
-              {/* System Health (3 cols) */}
-              <div className="col-span-12 lg:col-span-3 h-[400px]">
-                <SystemHealth status={health || {}} logsScanned={stats?.logs_scanned || 0} />
               </div>
 
             </div>
@@ -378,10 +443,10 @@ function Dashboard({ onLogout, onUnauth }) {
                                     }`}>{sev}</span>
                                   </div>
                                   <p className="text-xs text-slate-400 leading-relaxed font-mono">{a.explanation || a.message || 'Anomaly detected in system logstream.'}</p>
-                                  <div className="flex items-center gap-4 text-[10px] text-slate-500 pt-1">
-                                    <span>Source IP: <span className="text-slate-300 font-mono">{a.src_ip || 'N/A'}</span></span>
-                                    {a.dst_ip && <span>Dest IP: <span className="text-slate-300 font-mono">{a.dst_ip}</span></span>}
-                                    <span>Agent: <span className="text-slate-300 font-mono">{a.agent_name || (a.agent && a.agent.name) || a.hostname || a.computer_name || 'N/A'}</span></span>
+                                  <div className="flex items-center gap-4 text-xs font-bold text-slate-500 uppercase tracking-widest mt-2">
+                                    <span>Source IP: <span className="text-slate-300 font-mono">{getSrcIp(a) || 'N/A'}</span></span>
+                                    {getDstIp(a) && <span>Dest IP: <span className="text-slate-300 font-mono">{getDstIp(a)}</span></span>}
+                                    <span>Agent: <span className="text-slate-300 font-mono">{getAgentName(a)}</span></span>
                                     <span>Time: <span className="text-slate-300 font-mono">{ts}</span></span>
                                   </div>
                                 </div>
@@ -393,17 +458,10 @@ function Dashboard({ onLogout, onUnauth }) {
                                 >
                                   Investigate
                                 </button>
-                                {savedAlerts.has(a.id || a._id || `${a.ml_detected_at}${a.src_ip}${a.event_type}`) ? (
+                                {savedAlerts.has(getAlertId(a)) && (
                                   <span className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold tracking-wider uppercase px-3 py-1.5 rounded flex items-center gap-1">
                                     ✓ Saved
                                   </span>
-                                ) : (
-                                  <button 
-                                    onClick={() => handleSaveIncident(a)}
-                                    className="bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-slate-600 text-slate-300 text-[10px] font-bold tracking-wider uppercase px-3 py-1.5 rounded transition-all"
-                                  >
-                                    Save to DB
-                                  </button>
                                 )}
                               </div>
                             </div>
@@ -476,11 +534,15 @@ function Dashboard({ onLogout, onUnauth }) {
             <ThreatMap />
           )}
 
+          {tab === 'raw_logs' && (
+            <RawLogsViewer onUnauth={onUnauth} selectedConnector={selectedConnector} timeframe={timeframe} initialSearch={rawLogSearchTerm} />
+          )}
+
           {tab === 'settings' && (
             <SettingsView onUnauth={onUnauth} />
           )}
 
-          {tab !== 'dashboard' && tab !== 'incidents' && tab !== 'map' && tab !== 'alerts' && tab !== 'threat_intel' && tab !== 'hunt' && tab !== 'predictive_analysis' && tab !== 'reports' && tab !== 'settings' && (
+          {tab !== 'dashboard' && tab !== 'incidents' && tab !== 'raw_logs' && tab !== 'map' && tab !== 'alerts' && tab !== 'threat_intel' && tab !== 'hunt' && tab !== 'predictive_analysis' && tab !== 'reports' && tab !== 'settings' && (
             <div className="flex items-center justify-center h-full text-slate-500 text-sm uppercase tracking-widest font-bold">
               {tab} view under construction
             </div>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { ShieldAlert, Check, X, RefreshCw, AlertTriangle, ShieldCheck, HelpCircle } from 'lucide-react'
 import { getToken } from '../auth'
+import { getAgentName } from '../utils/fieldExtractor'
 
 const SEV_CLASS = {
   critical: 'bg-rose-500/10 text-rose-400 border-rose-500/25',
@@ -228,7 +229,7 @@ export default function TriageQueue({ onUnauth }) {
                   <div>
                     <span className="text-slate-600 block">Source Agent</span>
                     <span className="text-slate-400 mt-0.5 block truncate">
-                      {action.agent_name || 'N/A'}
+                      {getAgentName(action)}
                     </span>
                   </div>
                 </div>

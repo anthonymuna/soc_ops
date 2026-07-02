@@ -82,3 +82,42 @@ export function useSOC(refreshMs = 10000, onUnauth, selectedConnector, timeframe
 
   return { health, stats, alerts, history, error, lastTick, refresh }
 }
+
+export function useRawLogs(refreshMs = 15000, onUnauth, selectedConnector, timeframe = 'live') {
+  const [logs, setLogs] = useState([])
+  const [error, setError] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [prevTimeframe, setPrevTimeframe] = useState(timeframe)
+
+  const refresh = useCallback(async () => {
+    try {
+      if (timeframe !== prevTimeframe) {
+        setLogs([])
+        setPrevTimeframe(timeframe)
+      }
+      setLoading(true)
+
+      const limit = 500
+      let qs = `?limit=${limit}&timeframe=${encodeURIComponent(timeframe)}`
+      if (selectedConnector) {
+        qs += `&connector=${encodeURIComponent(selectedConnector)}`
+      }
+
+      const data = await fetchJson(`/api/alerts/raw-logs/${qs}`, onUnauth)
+      setLogs(data.logs || [])
+      setError(null)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setLoading(false)
+    }
+  }, [onUnauth, selectedConnector, timeframe, prevTimeframe])
+
+  useEffect(() => {
+    refresh()
+    const id = setInterval(refresh, refreshMs)
+    return () => clearInterval(id)
+  }, [refresh, refreshMs])
+
+  return { logs, error, loading, refresh }
+}

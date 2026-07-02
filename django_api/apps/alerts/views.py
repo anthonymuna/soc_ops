@@ -20,20 +20,8 @@ class AlertsListView(APIView):
         connector = request.GET.get('connector')
         timeframe = request.GET.get('timeframe', 'live')
         
-        from datetime import datetime, timezone, timedelta
-        now = datetime.now(timezone.utc)
-        
         must_clauses = []
-        if timeframe == 'yesterday':
-            start_of_yesterday = (now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-            end_of_yesterday = start_of_yesterday.replace(hour=23, minute=59, second=59)
-            must_clauses.append({"range": {"ml_detected_at": {"gte": start_of_yesterday.isoformat(), "lte": end_of_yesterday.isoformat()}}})
-        elif timeframe == 'today':
-            start_of_today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            must_clauses.append({"range": {"ml_detected_at": {"gte": start_of_today.isoformat()}}})
-        else:
-            since = (now - timedelta(minutes=minutes)).isoformat()
-            must_clauses.append({"range": {"ml_detected_at": {"gte": since}}})
+
         if connector:
             must_clauses.append({"term": {"connector.keyword": connector}})
 
@@ -52,6 +40,34 @@ class AlertsListView(APIView):
             })
         except NotFoundError:
             return Response({"total": 0, "alerts": []})
+
+class RawLogsListView(APIView):
+    def get(self, request):
+        limit = int(request.GET.get('limit', 100))
+        timeframe = request.GET.get('timeframe', 'live')
+        connector = request.GET.get('connector')
+        
+        must_clauses = []
+
+            
+        if connector:
+            must_clauses.append({"term": {"connector.keyword": connector}})
+
+        try:
+            resp = es.search(
+                index="syndicate4-logs-*",
+                body={
+                    "query": {"bool": {"must": must_clauses}},
+                    "size": limit,
+                    "sort": [{"@timestamp": {"order": "desc"}}],
+                },
+            )
+            return Response({
+                "total": resp["hits"]["total"]["value"],
+                "logs": [h["_source"] for h in resp["hits"]["hits"]]
+            })
+        except NotFoundError:
+            return Response({"total": 0, "logs": []})
 
 class AlertDetailView(APIView):
     def get(self, request, pk):
@@ -225,7 +241,10 @@ class PredictiveAnalysisView(APIView):
             "T1078 (Valid Accts), T1110 (Brute Force), T1110.001 (Pwd Guess), T1021 (Remote Svc), T1041 (Exfil C2), "
             "T1071 (C2 Beacon), T1105 (Tool Transfer), T1059 (Cmd Exec), T1068 (Priv Esc), T1498 (Net DoS). "
             "You must explicitly predict the NEXT likely MITRE techniques the attacker will attempt from this list, "
-            "and explain how the current anomalies map to the MITRE framework."
+            "explain how the current anomalies map to the MITRE framework, and theoretically demonstrate the logical progression "
+            "of how an attacker would leverage these specific alerts/anomalies (e.g., initial access indicators) to escalate privileges, "
+            "exploit the system for deeper access, or ultimately disrupt services / render the system unavailable (Denial of Service). "
+            "Your output must be comprehensive and write at least 3 detailed paragraphs (each with 4-5 sentences minimum) explaining the threat landscape, the progression vector, and target techniques."
         )
 
         payload = {
