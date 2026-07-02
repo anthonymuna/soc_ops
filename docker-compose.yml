@@ -322,8 +322,7 @@ services:
       start_period: 30s
 
   frontend:
-    build:
-      context: ./frontend
+    image: ghcr.io/anthonymuna/soc_ops/frontend:latest
     container_name: syndicate4-frontend
     ports:
       - "3000:3000"
