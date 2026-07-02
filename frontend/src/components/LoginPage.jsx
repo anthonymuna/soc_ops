@@ -236,7 +236,7 @@ export default function LoginPage({ onLogin }) {
 
                     <div className="bg-black/60 p-3 rounded border border-cyan-500/30">
                       <p className="text-xs text-slate-500 mb-1">Manual Setup Key:</p>
-                      <code className="text-cyan-400 font-mono tracking-widest text-lg">{totpKey}</code>
+                      <code className="text-cyan-400 font-mono tracking-widest text-lg block break-all">{totpKey}</code>
                     </div>
                   </div>
                 )}
@@ -357,7 +357,7 @@ export default function LoginPage({ onLogin }) {
 
               <div className="mb-4 bg-black/40 border border-cyan-500/20 p-2 rounded-lg text-center max-w-xs mx-auto">
                  <p className="text-xs text-slate-400 mb-1">Or enter setup key manually:</p>
-                 <code className="text-cyan-400 font-mono tracking-widest text-sm">{registerResult.totp_secret}</code>
+                 <code className="text-cyan-400 font-mono tracking-widest text-sm block break-all">{registerResult.totp_secret}</code>
               </div>
               
               <p className="text-xs text-cyan-400/70 uppercase tracking-wider font-semibold mb-2">
