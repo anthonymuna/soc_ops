@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Shield, Lock, User, AlertCircle, Cpu, Mail, Phone, QrCode } from 'lucide-react'
+import QRCode from 'react-qr-code'
 import { loginStep1, loginStep2, requestOTP, registerUser } from '../auth'
 
 export default function LoginPage({ onLogin }) {
@@ -226,9 +227,15 @@ export default function LoginPage({ onLogin }) {
                       Setup Google Authenticator
                     </p>
                     <p className="text-xs text-slate-400 mb-4 px-2">
-                      If you haven't paired your device yet, enter this setup key manually in the Google Authenticator app:
+                      If you haven't paired your device yet, scan this QR code or enter the setup key manually in the Google Authenticator app:
                     </p>
+                    
+                    <div className="bg-white p-3 rounded-xl inline-block mb-4 shadow-lg">
+                      <QRCode value={`otpauth://totp/NGAO%20SOC:${serviceNumber}?secret=${totpKey}&issuer=NGAO%20SOC`} size={150} />
+                    </div>
+
                     <div className="bg-black/60 p-3 rounded border border-cyan-500/30">
+                      <p className="text-xs text-slate-500 mb-1">Manual Setup Key:</p>
                       <code className="text-cyan-400 font-mono tracking-widest text-lg">{totpKey}</code>
                     </div>
                   </div>
