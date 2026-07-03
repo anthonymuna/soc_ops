@@ -362,11 +362,6 @@ services:
     ports:
       - "3000:3000"
       - "80:3000"
-    deploy:
-      resources:
-        limits:
-          cpus: '2.0'
-          memory: 4G
     networks:
       - syndicate4
     depends_on:
