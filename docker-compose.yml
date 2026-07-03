@@ -20,8 +20,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '2.0'
-          memory: 6G
+          cpus: '1.0'
+          memory: 4G
     volumes:
       - esdata:/usr/share/elasticsearch/data
     ports:
@@ -49,7 +49,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.0'
+          cpus: '0.5'
           memory: 2G
     networks:
       - syndicate4
@@ -78,7 +78,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.5'
+          cpus: '1.0'
           memory: 2G
     networks:
       - syndicate4
@@ -113,7 +113,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1.5'
+          cpus: '1.0'
           memory: 2G
     networks:
       - syndicate4
@@ -216,7 +216,7 @@ services:
       resources:
         limits:
           memory: 2G
-          cpus: '1.5'
+          cpus: '0.5'
     networks:
       - syndicate4
     depends_on:
@@ -272,7 +272,7 @@ services:
       resources:
         limits:
           memory: 2G
-          cpus: '1.5'
+          cpus: '0.5'
     healthcheck:
       test: ["CMD-SHELL", "curl -s http://localhost:8080/api/auth/login/ > /dev/null || exit 1"]
       interval: 30s
@@ -348,7 +348,7 @@ services:
       resources:
         limits:
           memory: 2G
-          cpus: '1.5'
+          cpus: '0.5'
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:9000/health',timeout=3).status==200 else 1)\""]
       interval: 30s
