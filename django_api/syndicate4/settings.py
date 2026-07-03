@@ -102,6 +102,13 @@ ML_SERVICE_URL = os.getenv("ML_SERVICE_URL", "http://ml_service:8000")
 BRAIN_SERVICE_URL = os.getenv("BRAIN_SERVICE_URL", "http://ngao_brain:9000")
 ES_HOST = os.getenv("ES_HOST", "http://elasticsearch:9200")
 
+EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@socops.local')
 JAZZMIN_SETTINGS = {
     "site_title": "SOC Ops Admin",
     "site_header": "SOC Ops",
