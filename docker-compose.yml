@@ -378,6 +378,7 @@ services:
     environment:
       - REPO_USER=${GHCR_USER}
       - REPO_PASS=${GHCR_TOKEN}
+      - DOCKER_API_VERSION=1.44
     command: --interval 300
     restart: unless-stopped
 
