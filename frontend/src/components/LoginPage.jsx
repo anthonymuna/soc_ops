@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react'
-import { Shield, Lock, User, AlertCircle, Cpu, Mail, Phone, QrCode } from 'lucide-react'
+import { Shield, Lock, User, AlertCircle, Cpu, Mail, Phone, QrCode, KeyRound, ArrowLeft, CheckCircle, XCircle } from 'lucide-react'
 import QRCode from 'react-qr-code'
-import { loginStep1, loginStep2, requestOTP, registerUser } from '../auth'
+import { loginStep1, loginStep2, requestOTP, registerUser, requestPasswordReset, verifyPasswordResetOTP, confirmPasswordReset } from '../auth'
 
 export default function LoginPage({ onLogin }) {
-  const [view, setView] = useState('login') // 'login', 'register', '2fa', 'register_success'
+  const [view, setView] = useState('login') // 'login', 'register', '2fa', 'register_success', 'forgot_request', 'forgot_verify', 'forgot_reset'
   
   // Login State
   const [role, setRole] = useState('user')
@@ -25,6 +25,13 @@ export default function LoginPage({ onLogin }) {
   const [otpCode, setOtpCode] = useState('')
   const [totpKey, setTotpKey] = useState('')
   
+  // Forgot Password State
+  const [resetIdentifier, setResetIdentifier] = useState('')
+  const [resetOtp, setResetOtp] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmNewPassword, setConfirmNewPassword] = useState('')
+  const [resendCooldown, setResendCooldown] = useState(0)
+
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
@@ -38,6 +45,96 @@ export default function LoginPage({ onLogin }) {
       setError("Email verification failed or link expired.");
     }
   }, []);
+
+  // Resend cooldown timer
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = setTimeout(() => setResendCooldown(resendCooldown - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [resendCooldown])
+
+  // Password complexity checks
+  const passwordChecks = [
+    { label: '8-12 characters', met: newPassword.length >= 8 && newPassword.length <= 12 },
+    { label: 'Uppercase letter', met: /[A-Z]/.test(newPassword) },
+    { label: 'Lowercase letter', met: /[a-z]/.test(newPassword) },
+    { label: 'Number', met: /\d/.test(newPassword) },
+    { label: 'Special character', met: /[!@#$%^&*(),.?":{}|<>]/.test(newPassword) },
+    { label: 'Passwords match', met: newPassword.length > 0 && newPassword === confirmNewPassword },
+  ]
+  const allChecksMet = passwordChecks.every(c => c.met)
+
+  async function handleForgotRequest(e) {
+    e.preventDefault()
+    setError('')
+    setSuccess('')
+    setLoading(true)
+    try {
+      const result = await requestPasswordReset(resetIdentifier)
+      setSuccess(result.message)
+      setView('forgot_verify')
+      setResendCooldown(60)
+    } catch (err) {
+      setError(err.message || 'Request failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleForgotVerify(e) {
+    e.preventDefault()
+    setError('')
+    setSuccess('')
+    setLoading(true)
+    try {
+      const result = await verifyPasswordResetOTP(resetIdentifier, resetOtp)
+      setSuccess(result.message)
+      setView('forgot_reset')
+    } catch (err) {
+      setError(err.message || 'Verification failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleForgotConfirm(e) {
+    e.preventDefault()
+    setError('')
+    setSuccess('')
+    if (!allChecksMet) {
+      setError('Please meet all password requirements')
+      return
+    }
+    setLoading(true)
+    try {
+      const result = await confirmPasswordReset(resetIdentifier, resetOtp, newPassword, confirmNewPassword)
+      setSuccess('Password successfully reset! You can now log in.')
+      setResetIdentifier('')
+      setResetOtp('')
+      setNewPassword('')
+      setConfirmNewPassword('')
+      setView('login')
+    } catch (err) {
+      setError(err.message || 'Password reset failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleResendCode() {
+    if (resendCooldown > 0) return
+    setError('')
+    setLoading(true)
+    try {
+      await requestPasswordReset(resetIdentifier)
+      setSuccess('A new verification code has been sent.')
+      setResendCooldown(60)
+    } catch (err) {
+      setError(err.message || 'Failed to resend code')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   async function handleLogin(e) {
     e.preventDefault()
@@ -206,9 +303,12 @@ export default function LoginPage({ onLogin }) {
                   {loading ? 'Authenticating...' : 'Login'}
                 </button>
               </form>
-              <div className="mt-4 text-center">
+              <div className="mt-4 flex items-center justify-between">
+                <button onClick={() => { setError(''); setSuccess(''); setView('forgot_request') }} className="text-xs text-amber-400 hover:text-amber-300 transition-colors">
+                  Forgot Password?
+                </button>
                 <button onClick={() => setView('register')} className="text-xs text-cyan-500 hover:text-cyan-400 transition-colors">
-                  Don't have an account? Register here.
+                  Register here
                 </button>
               </div>
             </>
@@ -385,6 +485,124 @@ export default function LoginPage({ onLogin }) {
                 </button>
               </div>
             </div>
+          )}
+
+          {/* FORGOT PASSWORD - REQUEST VIEW */}
+          {view === 'forgot_request' && (
+            <>
+              <h2 className="text-sm font-semibold text-amber-400 uppercase tracking-widest mb-2 flex items-center gap-2">
+                <KeyRound className="w-4 h-4" /> Password Recovery
+              </h2>
+              <p className="text-xs text-slate-400 mb-6">
+                Enter your registered email address or phone number to receive a verification code.
+              </p>
+              <form onSubmit={handleForgotRequest} className="space-y-5">
+                <div>
+                  <label className="block text-xs text-amber-400/70 uppercase tracking-wider mb-2 font-semibold">Email or Phone Number</label>
+                  <div className="relative group">
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-500/50" />
+                    <input type="text" value={resetIdentifier} onChange={e => setResetIdentifier(e.target.value)} required
+                           className="w-full bg-black/40 border border-amber-500/20 rounded-lg pl-10 pr-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-amber-400"
+                           placeholder="email@example.com or +254..." />
+                  </div>
+                </div>
+                <button type="submit" disabled={loading}
+                        className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
+                  {loading ? 'Sending...' : 'Send Verification Code'}
+                </button>
+              </form>
+              <div className="mt-4 text-center">
+                <button onClick={() => { setError(''); setSuccess(''); setView('login') }} className="text-xs text-slate-400 hover:text-slate-300 transition-colors flex items-center justify-center gap-1 mx-auto">
+                  <ArrowLeft className="w-3 h-3" /> Back to Login
+                </button>
+              </div>
+            </>
+          )}
+
+          {/* FORGOT PASSWORD - VERIFY OTP VIEW */}
+          {view === 'forgot_verify' && (
+            <>
+              <h2 className="text-sm font-semibold text-amber-400 uppercase tracking-widest mb-2 flex items-center gap-2">
+                <Shield className="w-4 h-4" /> Verify Code
+              </h2>
+              <p className="text-xs text-slate-400 mb-6">
+                Enter the 6-digit verification code sent to <span className="text-cyan-400 font-mono">{resetIdentifier}</span>.
+              </p>
+              <form onSubmit={handleForgotVerify} className="space-y-5">
+                <div>
+                  <label className="block text-xs text-amber-400/70 uppercase tracking-wider mb-2 font-semibold">Verification Code</label>
+                  <input type="text" value={resetOtp} onChange={e => setResetOtp(e.target.value)} required
+                         className="w-full bg-black/40 border border-amber-500/20 rounded-lg px-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-amber-400 text-center tracking-widest text-lg font-mono"
+                         placeholder="000000" maxLength={6} />
+                </div>
+                <button type="submit" disabled={loading}
+                        className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
+                  {loading ? 'Verifying...' : 'Verify Code'}
+                </button>
+              </form>
+              <div className="mt-4 flex items-center justify-between">
+                <button onClick={() => { setError(''); setSuccess(''); setView('forgot_request') }} className="text-xs text-slate-400 hover:text-slate-300 transition-colors flex items-center gap-1">
+                  <ArrowLeft className="w-3 h-3" /> Back
+                </button>
+                <button onClick={handleResendCode} disabled={resendCooldown > 0 || loading}
+                        className={`text-xs transition-colors ${resendCooldown > 0 ? 'text-slate-600 cursor-not-allowed' : 'text-amber-400 hover:text-amber-300'}`}>
+                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Code'}
+                </button>
+              </div>
+            </>
+          )}
+
+          {/* FORGOT PASSWORD - RESET PASSWORD VIEW */}
+          {view === 'forgot_reset' && (
+            <>
+              <h2 className="text-sm font-semibold text-amber-400 uppercase tracking-widest mb-2 flex items-center gap-2">
+                <Lock className="w-4 h-4" /> Create New Password
+              </h2>
+              <p className="text-xs text-slate-400 mb-6">
+                Create a strong new password for your account.
+              </p>
+              <form onSubmit={handleForgotConfirm} className="space-y-4">
+                <div>
+                  <label className="block text-xs text-amber-400/70 uppercase tracking-wider mb-2 font-semibold">New Password</label>
+                  <div className="relative group">
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-500/50" />
+                    <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} required
+                           className="w-full bg-black/40 border border-amber-500/20 rounded-lg pl-10 pr-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-amber-400"
+                           placeholder="••••••••" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs text-amber-400/70 uppercase tracking-wider mb-2 font-semibold">Confirm Password</label>
+                  <div className="relative group">
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-500/50" />
+                    <input type="password" value={confirmNewPassword} onChange={e => setConfirmNewPassword(e.target.value)} required
+                           className="w-full bg-black/40 border border-amber-500/20 rounded-lg pl-10 pr-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-amber-400"
+                           placeholder="••••••••" />
+                  </div>
+                </div>
+
+                {/* Password Complexity Checklist */}
+                <div className="bg-black/30 border border-slate-700/50 rounded-lg p-3 space-y-1.5">
+                  <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold mb-1">Password Requirements</p>
+                  {passwordChecks.map((check, i) => (
+                    <div key={i} className={`flex items-center gap-2 text-xs ${check.met ? 'text-green-400' : 'text-slate-500'}`}>
+                      {check.met ? <CheckCircle className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />}
+                      {check.label}
+                    </div>
+                  ))}
+                </div>
+
+                <button type="submit" disabled={loading || !allChecksMet}
+                        className={`w-full font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 ${allChecksMet ? 'bg-amber-500 hover:bg-amber-400 text-slate-900' : 'bg-slate-700 text-slate-400 cursor-not-allowed'}`}>
+                  {loading ? 'Resetting...' : 'Reset Password'}
+                </button>
+              </form>
+              <div className="mt-4 text-center">
+                <button onClick={() => { setError(''); setSuccess(''); setView('login') }} className="text-xs text-slate-400 hover:text-slate-300 transition-colors flex items-center justify-center gap-1 mx-auto">
+                  <ArrowLeft className="w-3 h-3" /> Cancel & Return to Login
+                </button>
+              </div>
+            </>
           )}
 
         </div>

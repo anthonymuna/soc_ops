@@ -62,3 +62,14 @@ class SOCUser(AbstractUser):
 
     def __str__(self):
         return f"{self.service_number} - {self.name}"
+
+class PasswordResetToken(models.Model):
+    user = models.ForeignKey(SOCUser, on_delete=models.CASCADE)
+    token_hash = models.CharField(max_length=128)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    attempts_left = models.IntegerField(default=3)
+    is_verified = models.BooleanField(default=False)
+    
+    def __str__(self):
+        return f"Reset Token for {self.user.service_number}"

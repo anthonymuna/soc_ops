@@ -69,7 +69,13 @@ from .otp import (
     verify_totp, send_twilio_sms_otp, verify_twilio_sms_otp,
     send_email_verification, send_email_otp
 )
-from .models import SOCUser
+from .models import SOCUser, PasswordResetToken
+from django.utils import timezone
+from django.contrib.auth.hashers import make_password, check_password
+import random
+from datetime import timedelta
+from django.core.exceptions import ValidationError
+from .validators import validate_password_complexity
 
 class RegisterView(APIView):
     permission_classes = []
@@ -212,3 +218,122 @@ class LoginStep2View(APIView):
                 return Response({"error": "Invalid OTP code"}, status=status.HTTP_401_UNAUTHORIZED)
                 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class ForgotPasswordRequestView(APIView):
+    permission_classes = []
+
+    def post(self, request):
+        identifier = request.data.get('identifier')
+        if not identifier:
+            return Response({"error": "Email or Phone Number is required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Check if user exists by email or phone
+        user = SOCUser.objects.filter(email=identifier).first() or SOCUser.objects.filter(phone_number=identifier).first()
+        
+        if user:
+            # Generate 6-digit OTP
+            otp = str(random.randint(100000, 999999))
+            token_hash = make_password(otp)
+            
+            # Save token (expires in 10 minutes)
+            expires_at = timezone.now() + timedelta(minutes=10)
+            PasswordResetToken.objects.create(
+                user=user,
+                token_hash=token_hash,
+                expires_at=expires_at
+            )
+            
+            # Send OTP based on identifier format
+            if '@' in identifier:
+                send_email_otp(user.email, otp)
+            else:
+                send_twilio_sms_otp(user.phone_number) # Or handle mock
+                
+        # Always return generic success message
+        return Response({
+            "message": "If an account exists with the information provided, a verification code has been sent."
+        }, status=status.HTTP_200_OK)
+
+class VerifyPasswordResetOTPView(APIView):
+    permission_classes = []
+
+    def post(self, request):
+        identifier = request.data.get('identifier')
+        otp = request.data.get('otp')
+        
+        if not identifier or not otp:
+            return Response({"error": "Identifier and OTP are required"}, status=status.HTTP_400_BAD_REQUEST)
+            
+        user = SOCUser.objects.filter(email=identifier).first() or SOCUser.objects.filter(phone_number=identifier).first()
+        
+        if not user:
+            return Response({"error": "Invalid or expired OTP"}, status=status.HTTP_400_BAD_REQUEST)
+            
+        # Get latest unexpired, unverified token
+        token = PasswordResetToken.objects.filter(
+            user=user, 
+            expires_at__gt=timezone.now(),
+            is_verified=False
+        ).order_by('-created_at').first()
+        
+        if not token:
+            return Response({"error": "Invalid or expired OTP"}, status=status.HTTP_400_BAD_REQUEST)
+            
+        if token.attempts_left <= 0:
+            token.delete()
+            return Response({"error": "Too many attempts. Request a new code."}, status=status.HTTP_400_BAD_REQUEST)
+            
+        if check_password(otp, token.token_hash):
+            token.is_verified = True
+            token.save()
+            return Response({"message": "OTP verified. Proceed to reset password."})
+        else:
+            token.attempts_left -= 1
+            token.save()
+            if token.attempts_left <= 0:
+                token.delete()
+                return Response({"error": "Too many attempts. Request a new code."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": f"Invalid OTP. {token.attempts_left} attempts remaining."}, status=status.HTTP_400_BAD_REQUEST)
+
+class ConfirmPasswordResetView(APIView):
+    permission_classes = []
+
+    def post(self, request):
+        identifier = request.data.get('identifier')
+        otp = request.data.get('otp')
+        new_password = request.data.get('new_password')
+        confirm_password = request.data.get('confirm_password')
+        
+        if new_password != confirm_password:
+            return Response({"error": "Passwords do not match"}, status=status.HTTP_400_BAD_REQUEST)
+            
+        user = SOCUser.objects.filter(email=identifier).first() or SOCUser.objects.filter(phone_number=identifier).first()
+        if not user:
+            return Response({"error": "Invalid request"}, status=status.HTTP_400_BAD_REQUEST)
+            
+        # Get latest unexpired, VERIFIED token
+        token = PasswordResetToken.objects.filter(
+            user=user, 
+            expires_at__gt=timezone.now(),
+            is_verified=True
+        ).order_by('-created_at').first()
+        
+        if not token or not check_password(otp, token.token_hash):
+            return Response({"error": "Invalid or expired session. Please verify OTP again."}, status=status.HTTP_400_BAD_REQUEST)
+            
+        # Validate complexity
+        try:
+            validate_password_complexity(new_password, user)
+        except ValidationError as e:
+            return Response({"error": e.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+            
+        # Update password
+        user.set_password(new_password)
+        user.save()
+        
+        # Invalidate all reset tokens for this user
+        PasswordResetToken.objects.filter(user=user).delete()
+        
+        # Optionally blacklist JWTs here, but we will keep it simple and just let them expire or let simplejwt handle it
+        
+        return Response({"message": "Password successfully reset. You can now log in."})

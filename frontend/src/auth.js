@@ -96,3 +96,42 @@ export async function logout() {
   }
   clearToken()
 }
+
+export async function requestPasswordReset(identifier) {
+  const r = await fetch('/api/auth/password-reset/request/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier }),
+  })
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}))
+    throw new Error(err.error || 'Request failed')
+  }
+  return await r.json()
+}
+
+export async function verifyPasswordResetOTP(identifier, otp) {
+  const r = await fetch('/api/auth/password-reset/verify/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier, otp }),
+  })
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}))
+    throw new Error(err.error || 'Verification failed')
+  }
+  return await r.json()
+}
+
+export async function confirmPasswordReset(identifier, otp, new_password, confirm_password) {
+  const r = await fetch('/api/auth/password-reset/confirm/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier, otp, new_password, confirm_password }),
+  })
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}))
+    throw new Error(err.error || 'Password reset failed')
+  }
+  return await r.json()
+}

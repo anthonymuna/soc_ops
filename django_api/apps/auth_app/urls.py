@@ -3,7 +3,8 @@ from rest_framework_simplejwt.views import TokenRefreshView, TokenBlacklistView
 from .views import (
     UserMeView, admin_sso_form, ChangePasswordView,
     RegisterView, VerifyEmailView, LoginStep1View, 
-    RequestOTPView, LoginStep2View
+    RequestOTPView, LoginStep2View,
+    ForgotPasswordRequestView, VerifyPasswordResetOTPView, ConfirmPasswordResetView
 )
 
 urlpatterns = [
@@ -17,4 +18,7 @@ urlpatterns = [
     path('logout/', TokenBlacklistView.as_view(), name='token_blacklist'),
     path('me/', UserMeView.as_view(), name='user_me'),
     path('password/change/', ChangePasswordView.as_view(), name='change_password'),
+    path('password-reset/request/', ForgotPasswordRequestView.as_view(), name='password_reset_request'),
+    path('password-reset/verify/', VerifyPasswordResetOTPView.as_view(), name='password_reset_verify'),
+    path('password-reset/confirm/', ConfirmPasswordResetView.as_view(), name='password_reset_confirm'),
 ]
