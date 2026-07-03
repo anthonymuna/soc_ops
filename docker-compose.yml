@@ -20,6 +20,7 @@ services:
     deploy:
       resources:
         limits:
+          cpus: '2.0'
           memory: 6G
     volumes:
       - esdata:/usr/share/elasticsearch/data
@@ -48,6 +49,7 @@ services:
     deploy:
       resources:
         limits:
+          cpus: '1.0'
           memory: 2G
     networks:
       - syndicate4
@@ -69,14 +71,15 @@ services:
       - POSTGRES_DB=syndicate4
       - POSTGRES_USER=syndicate4
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-    deploy:
-      resources:
-        limits:
-          memory: 1G
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
       - "5432"
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2G
     networks:
       - syndicate4
     restart: unless-stopped
@@ -102,15 +105,16 @@ services:
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_RETENTION_HOURS: 168
       CLUSTER_ID: LelM2dIFQkiUFvXCEcqRWA
-    deploy:
-      resources:
-        limits:
-          memory: 2G
     volumes:
       - ./kafka/entrypoint.sh:/entrypoint.sh
     command: /entrypoint.sh
     ports:
       - "9092:9092"
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2G
     networks:
       - syndicate4
     restart: unless-stopped
@@ -358,6 +362,11 @@ services:
     ports:
       - "3000:3000"
       - "80:3000"
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 4G
     networks:
       - syndicate4
     depends_on:
