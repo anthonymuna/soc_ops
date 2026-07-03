@@ -143,6 +143,11 @@ services:
       kafka:
         condition: service_healthy
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
 
   fortisiem_connector:
     build: ./fortisiem_connector
@@ -158,6 +163,11 @@ services:
       kafka:
         condition: service_healthy
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
 
   umbrella_connector:
     build: ./umbrella_connector
@@ -173,6 +183,11 @@ services:
       kafka:
         condition: service_healthy
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
 
   ml_service:
     image: ghcr.io/anthonymuna/soc_ops/ml_service:latest
@@ -197,6 +212,7 @@ services:
       resources:
         limits:
           memory: 2G
+          cpus: '1.5'
     networks:
       - syndicate4
     depends_on:
@@ -248,6 +264,11 @@ services:
       elasticsearch:
         condition: service_healthy
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '1.5'
     healthcheck:
       test: ["CMD-SHELL", "curl -s http://localhost:8080/api/auth/login/ > /dev/null || exit 1"]
       interval: 30s
@@ -280,6 +301,11 @@ services:
       elasticsearch:
         condition: service_healthy
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '0.5'
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8001/health',timeout=3).status==200 else 1)\""]
       interval: 30s
@@ -314,6 +340,11 @@ services:
       responder:
         condition: service_healthy
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '1.5'
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:9000/health',timeout=3).status==200 else 1)\""]
       interval: 30s
@@ -332,6 +363,22 @@ services:
     depends_on:
       django_api:
         condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '0.5'
+
+  watchtower:
+    image: containrrr/watchtower
+    container_name: syndicate4-watchtower
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - REPO_USER=${GHCR_USER}
+      - REPO_PASS=${GHCR_TOKEN}
+    command: --interval 300
     restart: unless-stopped
 
 networks:
