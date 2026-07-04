@@ -17,7 +17,7 @@ llm = ChatOpenAI(
     openai_api_key=QWEN_API_KEY,
     model=QWEN_MODEL,
     temperature=0.1,
-    http_client=httpx.Client(verify=False),
+    http_client=httpx.Client(verify=False, timeout=120.0),
 )
 
 

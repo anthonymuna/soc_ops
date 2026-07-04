@@ -113,8 +113,8 @@ export default function ChatPanel({ onUnauth }) {
     }
 
     try {
-      // Build history mapping
-      const history = messages.map(m => ({
+      // Build history mapping including the current user message
+      const history = [...messages, userMsg].map(m => ({
         role: m.role,
         content: m.content
       }))

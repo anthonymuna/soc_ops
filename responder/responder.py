@@ -189,7 +189,7 @@ def _qwen_should_block(alert: dict) -> bool:
             "max_tokens": 100
         }
         
-        resp = requests.post(url, headers=headers, json=payload, verify=False, timeout=8)
+        resp = requests.post(url, headers=headers, json=payload, verify=False, timeout=120)
         resp.raise_for_status()
         
         content = resp.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()

@@ -378,7 +378,7 @@ class QwenClassifier:
         def _target():
             try:
                 logger.info("Pinging Qwen model endpoint...")
-                with httpx.Client(verify=False, timeout=5) as client:
+                with httpx.Client(verify=False, timeout=15) as client:
                     headers = {"Authorization": f"Bearer {QWEN_API_KEY}"} if QWEN_API_KEY else None
                     res = client.get(f"{QWEN_API_URL}/models", headers=headers)
                 if res.status_code == 200:
@@ -412,7 +412,7 @@ class QwenClassifier:
             "{\"rf_class\": \"<category>\", \"score\": <confidence 0.0-1.0>, \"label\": \"<brief description>\"}"
         )
         
-        with httpx.Client(verify=False, timeout=15) as client:
+        with httpx.Client(verify=False, timeout=120) as client:
             for text in texts:
                 try:
                     payload = {

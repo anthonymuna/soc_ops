@@ -89,7 +89,7 @@ class ChatProxyView(APIView):
             
         try:
             with httpx.Client() as client:
-                resp = client.post(brain_url, json=request.data, headers=headers, timeout=30)
+                resp = client.post(brain_url, json=request.data, headers=headers, timeout=120)
                 if resp.status_code == 200:
                     return Response(resp.json())
                 else:

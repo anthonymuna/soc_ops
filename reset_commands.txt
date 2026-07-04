@@ -1,0 +1,9 @@
+cd /opt/syndicate4
+sudo docker compose exec -T django_api python manage.py shell << 'PYEOF'
+from django.contrib.auth import get_user_model
+User = get_user_model()
+u, _ = User.objects.get_or_create(username='admin')
+u.set_password('NgaoSoc2026!!!')
+u.save()
+print("PASSWORD RESET SUCCESSFUL")
+PYEOF
