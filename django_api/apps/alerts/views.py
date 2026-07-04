@@ -240,11 +240,13 @@ class PredictiveAnalysisView(APIView):
             "T1046 (Net Scan), T1018 (Remote Sys), T1049 (Net Conns), T1057 (Proc Disc), T1082 (Sys Info), T1083 (File Disc), "
             "T1078 (Valid Accts), T1110 (Brute Force), T1110.001 (Pwd Guess), T1021 (Remote Svc), T1041 (Exfil C2), "
             "T1071 (C2 Beacon), T1105 (Tool Transfer), T1059 (Cmd Exec), T1068 (Priv Esc), T1498 (Net DoS). "
-            "You must explicitly predict the NEXT likely MITRE techniques the attacker will attempt from this list, "
-            "explain how the current anomalies map to the MITRE framework, and theoretically demonstrate the logical progression "
-            "of how an attacker would leverage these specific alerts/anomalies (e.g., initial access indicators) to escalate privileges, "
-            "exploit the system for deeper access, or ultimately disrupt services / render the system unavailable (Denial of Service). "
-            "Your output must be comprehensive and write at least 3 detailed paragraphs (each with 4-5 sentences minimum) explaining the threat landscape, the progression vector, and target techniques."
+            "CRITICAL INSTRUCTION: You MUST structure your response into EXACTLY THREE distinct sections using markdown headers. Do NOT write a single short block of text.\n\n"
+            "### 1. Current Threat Landscape\n"
+            "(Write a detailed paragraph of at least 4-5 sentences explaining how the current anomalies map to the MITRE framework.)\n\n"
+            "### 2. Logical Progression Vector\n"
+            "(Write a detailed paragraph of at least 4-5 sentences theoretically demonstrating how an attacker would leverage these initial access indicators to escalate privileges or exploit the system.)\n\n"
+            "### 3. Predicted Target Techniques\n"
+            "(Write a detailed paragraph of at least 4-5 sentences explicitly predicting the NEXT likely MITRE techniques the attacker will attempt from the provided list, and explaining how they might disrupt services.)"
         )
 
         payload = {
