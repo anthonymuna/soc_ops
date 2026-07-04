@@ -253,7 +253,7 @@ class PredictiveAnalysisView(APIView):
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": prompt}
             ],
-            "max_tokens": 800
+            "max_tokens": 1500
         }
         
         try:
@@ -262,7 +262,7 @@ class PredictiveAnalysisView(APIView):
                     f"{QWEN_API_URL}/chat/completions",
                     headers={"Authorization": f"Bearer {QWEN_API_KEY}"},
                     json=payload,
-                    timeout=45
+                    timeout=120
                 )
                 res.raise_for_status()
                 data = res.json()

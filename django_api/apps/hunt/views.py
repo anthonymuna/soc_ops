@@ -407,7 +407,7 @@ class AIHuntView(APIView):
         }
 
         try:
-            with httpx.Client(verify=False, timeout=45) as client:
+            with httpx.Client(verify=False, timeout=120) as client:
                 res = client.post(
                     f"{QWEN_API_URL}/chat/completions",
                     headers={"Authorization": f"Bearer {QWEN_API_KEY}"},

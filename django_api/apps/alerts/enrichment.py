@@ -211,7 +211,7 @@ Composite Threat Score: {profile.composite_threat_score}/100"""
     qwen_model = os.environ.get("QWEN_MODEL", "qwen-military-advisor-q8_0_v2.gguf")
 
     try:
-        with httpx.Client(verify=False, timeout=45) as client:
+        with httpx.Client(verify=False, timeout=120) as client:
             r = client.post(
                 qwen_api_url,
                 headers={"Authorization": f"Bearer {qwen_api_key}"},
