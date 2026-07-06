@@ -206,9 +206,10 @@ Targeted Agents: {profile.targeted_agents}
 Seen via Connectors: {profile.connectors_seen}
 Composite Threat Score: {profile.composite_threat_score}/100"""
 
-    qwen_api_url = os.environ.get("QWEN_API_URL", "https://10.101.7.72/v1").rstrip('/') + "/chat/completions"
-    qwen_api_key = os.environ.get("QWEN_API_KEY", "57be7935b6f361750802cd937f3252d21ce14eab9b8acfcf9a40e53e7cf13486")
-    qwen_model = os.environ.get("QWEN_MODEL", "qwen-military-advisor-q8_0_v2.gguf")
+    from django.conf import settings
+    qwen_api_url = f"{settings.QWEN_BASE_URL}/chat/completions"
+    qwen_api_key = settings.QWEN_API_KEY
+    qwen_model = settings.QWEN_MODEL
 
     try:
         with httpx.Client(verify=False, timeout=120) as client:

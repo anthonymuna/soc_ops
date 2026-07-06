@@ -5,9 +5,20 @@ import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv("SECRET_KEY", "django-insecure-default-key-for-dev")
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError(
+        "FATAL: SECRET_KEY environment variable is not set. "
+        "Generate one with: python -c \"from django.core.management.utils import "
+        "get_random_secret_key; print(get_random_secret_key())\""
+    )
+
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
-ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "*").split(",")
+if DEBUG:
+    import warnings
+    warnings.warn("WARNING: DEBUG=True is active. Never deploy with DEBUG=True.")
+
+ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
 INSTALLED_APPS = [
     'jazzmin',
@@ -70,7 +81,13 @@ DATABASES = {
 
 AUTH_USER_MODEL = 'auth_app.SOCUser'
 
-AUTH_PASSWORD_VALIDATORS = []
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+     "OPTIONS": {"min_length": 12}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
 
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'
@@ -101,6 +118,14 @@ SIMPLE_JWT = {
 ML_SERVICE_URL = os.getenv("ML_SERVICE_URL", "http://ml_service:8000")
 BRAIN_SERVICE_URL = os.getenv("BRAIN_SERVICE_URL", "http://ngao_brain:9000")
 ES_HOST = os.getenv("ES_HOST", "http://elasticsearch:9200")
+
+QWEN_BASE_URL = os.getenv("QWEN_BASE_URL", "https://10.101.7.72/v1")
+QWEN_API_KEY  = os.getenv("QWEN_API_KEY", "")
+QWEN_MODEL    = os.getenv("QWEN_MODEL", "Qwen/Qwen2.5-3B-Instruct")
+
+if not QWEN_API_KEY:
+    import warnings
+    warnings.warn("QWEN_API_KEY not set — AI features will fail")
 
 EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
 EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')

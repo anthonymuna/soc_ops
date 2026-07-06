@@ -10,8 +10,7 @@ from .models import AlertFeedback
 
 es = Elasticsearch(settings.ES_HOST)
 
-QWEN_API_URL = os.getenv("QWEN_API_URL", "https://localhost/v1").rstrip('/')
-QWEN_API_KEY = os.getenv("QWEN_API_KEY", "")
+
 
 class AlertsListView(APIView):
     def get(self, request):
@@ -250,7 +249,7 @@ class PredictiveAnalysisView(APIView):
         )
 
         payload = {
-            "model": os.getenv("QWEN_MODEL", "qwen-military-advisor-q8_0_v2.gguf"),
+            "model": settings.QWEN_MODEL,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": prompt}
@@ -261,8 +260,8 @@ class PredictiveAnalysisView(APIView):
         try:
             with httpx.Client(verify=False) as client:
                 res = client.post(
-                    f"{QWEN_API_URL}/chat/completions",
-                    headers={"Authorization": f"Bearer {QWEN_API_KEY}"},
+                    f"{settings.QWEN_BASE_URL}/chat/completions",
+                    headers={"Authorization": f"Bearer {settings.QWEN_API_KEY}"},
                     json=payload,
                     timeout=120
                 )

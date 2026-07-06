@@ -24,8 +24,6 @@ services:
           memory: 5G
     volumes:
       - esdata:/usr/share/elasticsearch/data
-    ports:
-      - "9200:9200"
     networks:
       - syndicate4
     restart: unless-stopped
@@ -44,7 +42,7 @@ services:
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
       - XPACK_SECURITY_ENABLED=false
-      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=syndicate4encryptionkey32chars!!
+      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY}
       - TELEMETRY_ENABLED=false
     deploy:
       resources:
@@ -108,8 +106,6 @@ services:
     volumes:
       - ./kafka/entrypoint.sh:/entrypoint.sh
     command: /entrypoint.sh
-    ports:
-      - "9092:9092"
     deploy:
       resources:
         limits:
@@ -194,7 +190,7 @@ services:
           cpus: '0.5'
 
   ml_service:
-    image: ghcr.io/anthonymuna/soc_ops/ml_service:latest
+    build: ./ml_service
     container_name: syndicate4-ml
     ports:
       - "8000:8000"
@@ -235,7 +231,7 @@ services:
       start_period: 60s
 
   django_api:
-    image: ghcr.io/anthonymuna/soc_ops/django_api:latest
+    build: ./django_api
     container_name: syndicate4-django
     ports:
       - "8088:8080"
@@ -318,7 +314,7 @@ services:
       start_period: 30s
 
   ngao_brain:
-    image: ghcr.io/anthonymuna/soc_ops/ngao_brain:latest
+    build: ./ngao_brain
     container_name: syndicate4-brain
     ports:
       - "9000:9000"
@@ -357,7 +353,7 @@ services:
       start_period: 30s
 
   frontend:
-    image: ghcr.io/anthonymuna/soc_ops/frontend:latest
+    build: ./frontend
     container_name: syndicate4-frontend
     ports:
       - "3000:3000"
@@ -374,17 +370,6 @@ services:
           memory: 1G
           cpus: '0.5'
 
-  watchtower:
-    image: containrrr/watchtower
-    container_name: syndicate4-watchtower
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      - REPO_USER=${GHCR_USER}
-      - REPO_PASS=${GHCR_TOKEN}
-      - DOCKER_API_VERSION=1.44
-    command: --interval 300
-    restart: unless-stopped
 
 networks:
   syndicate4:
