@@ -106,6 +106,14 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.ScopedRateThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'login':          '10/minute',
+        'register':       '5/hour',
+        'password_reset': '3/hour',
+    }
 }
 
 SIMPLE_JWT = {
@@ -133,7 +141,8 @@ EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
 EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
-DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@socops.local')
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'NGAO SOC <noreply@ngaosoc.com>')
+APP_BASE_URL = os.getenv('APP_BASE_URL', 'http://10.8.0.1')
 ES_INDEX_PREFIX = os.getenv("ES_INDEX_PREFIX", "ngao")
 ES_ALERT_INDEX   = f"{ES_INDEX_PREFIX}-ml-alerts"
 ES_LOG_INDEX     = f"{ES_INDEX_PREFIX}-logs-*"

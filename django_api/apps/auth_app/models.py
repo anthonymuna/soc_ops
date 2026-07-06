@@ -1,5 +1,9 @@
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+import secrets
+from django.utils import timezone
+from datetime import timedelta
+from django.conf import settings
 
 class SOCUserManager(BaseUserManager):
     use_in_migrations = True
@@ -54,22 +58,46 @@ class SOCUser(AbstractUser):
     totp_secret = models.CharField(max_length=32, blank=True)
     
     visible_cards = models.JSONField(default=list, blank=True)
+    email_confirmed = models.BooleanField(default=False)
+    email_confirmation_token = models.CharField(max_length=64, blank=True, db_index=True)
 
     USERNAME_FIELD = 'service_number'
-    REQUIRED_FIELDS = []
+    REQUIRED_FIELDS = ['email']
 
     objects = SOCUserManager()
+
+    def generate_confirmation_token(self):
+        self.email_confirmation_token = secrets.token_urlsafe(48)
+        self.save(update_fields=['email_confirmation_token'])
+        return self.email_confirmation_token
 
     def __str__(self):
         return f"{self.service_number} - {self.name}"
 
 class PasswordResetToken(models.Model):
-    user = models.ForeignKey(SOCUser, on_delete=models.CASCADE)
-    token_hash = models.CharField(max_length=128)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='reset_tokens'
+    )
+    token = models.CharField(max_length=64, unique=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
-    attempts_left = models.IntegerField(default=3)
-    is_verified = models.BooleanField(default=False)
-    
+    is_used = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        if not self.token:
+            self.token = secrets.token_urlsafe(48)
+        if not self.expires_at:
+            self.expires_at = timezone.now() + timedelta(hours=2)
+        super().save(*args, **kwargs)
+
+    @property
+    def is_valid(self):
+        return not self.is_used and self.expires_at > timezone.now()
+
     def __str__(self):
-        return f"Reset Token for {self.user.service_number}"
+        return f"ResetToken({self.user.service_number}, expires={self.expires_at}, used={self.is_used})"

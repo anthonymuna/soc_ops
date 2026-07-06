@@ -1,3 +1,5 @@
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from .models import SOCUser
 
@@ -11,7 +13,7 @@ class SOCUserSerializer(serializers.ModelSerializer):
         ]
 
 class RegistrationSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True)
+    password = serializers.CharField(write_only=True, min_length=8)
     confirm_password = serializers.CharField(write_only=True)
 
     class Meta:
@@ -21,16 +23,40 @@ class RegistrationSerializer(serializers.ModelSerializer):
             'unit', 'role', 'email', 'phone_number', 
             'password', 'confirm_password'
         ]
+        extra_kwargs = {
+            'email': {'required': True},
+            'name':  {'required': True},
+        }
+
+    def validate_email(self, value):
+        if SOCUser.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError(
+                "An account with this email address already exists.")
+        return value.lower()
+
+    def validate_service_number(self, value):
+        if SOCUser.objects.filter(service_number__iexact=value).exists():
+            raise serializers.ValidationError(
+                "This service number is already registered.")
+        return value
 
     def validate(self, data):
         if data.get('password') != data.get('confirm_password'):
-            raise serializers.ValidationError({"password": "Passwords do not match."})
+            raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        try:
+            validate_password(data.get('password'))
+        except DjangoValidationError as e:
+            raise serializers.ValidationError({"password": list(e.messages)})
         return data
 
     def create(self, validated_data):
         validated_data.pop('confirm_password', None)
         password = validated_data.pop('password')
-        user = SOCUser(**validated_data)
+        user = SOCUser(
+            **validated_data,
+            is_active=False,
+            email_confirmed=False,
+        )
         user.set_password(password)
         user.save()
         return user
@@ -43,3 +69,21 @@ class Verify2FASerializer(serializers.Serializer):
     service_number = serializers.CharField()
     code = serializers.CharField()
     method = serializers.ChoiceField(choices=['authenticator', 'sms', 'email'])
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    token = serializers.CharField()
+    password = serializers.CharField(write_only=True, min_length=8)
+    password2 = serializers.CharField(write_only=True)
+
+    def validate(self, data):
+        if data['password'] != data['password2']:
+            raise serializers.ValidationError(
+                {"password2": "Passwords do not match."})
+        try:
+            validate_password(data['password'])
+        except DjangoValidationError as e:
+            raise serializers.ValidationError({"password": list(e.messages)})
+        return data

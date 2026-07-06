@@ -58,19 +58,23 @@ export async function loginStep2(service_number, code, method) {
   return token
 }
 
-export async function registerUser(userData) {
+export async function register(userData) {
   const r = await fetch('/api/auth/register/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(userData),
   })
+  const data = await r.json().catch(() => ({}))
   if (!r.ok) {
-    const err = await r.json().catch(() => ({}))
-    // Could be validation errors object
-    const errMsg = Object.values(err).flat().join(', ') || 'Registration failed'
-    throw new Error(errMsg)
+    const messages = Object.entries(data)
+      .map(([field, errs]) => {
+        const label = field === 'non_field_errors' ? '' : `${field}: `
+        return `${label}${Array.isArray(errs) ? errs.join(', ') : errs}`
+      })
+      .join(' | ')
+    throw new Error(messages || 'Registration failed')
   }
-  return await r.json()
+  return data
 }
 
 export async function updateUserCards(cards) {
@@ -97,41 +101,29 @@ export async function logout() {
   clearToken()
 }
 
-export async function requestPasswordReset(identifier) {
-  const r = await fetch('/api/auth/password-reset/request/', {
+export async function forgotPassword(email) {
+  const r = await fetch('/api/auth/forgot-password/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identifier }),
+    body: JSON.stringify({ email }),
   })
-  if (!r.ok) {
-    const err = await r.json().catch(() => ({}))
-    throw new Error(err.error || 'Request failed')
-  }
-  return await r.json()
+  const data = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(data.error || data.detail || 'Request failed')
+  return data
 }
 
-export async function verifyPasswordResetOTP(identifier, otp) {
-  const r = await fetch('/api/auth/password-reset/verify/', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identifier, otp }),
-  })
-  if (!r.ok) {
-    const err = await r.json().catch(() => ({}))
-    throw new Error(err.error || 'Verification failed')
-  }
-  return await r.json()
+export async function validateResetToken(token) {
+  const r = await fetch(`/api/auth/reset-password/validate/?token=${token}`)
+  return await r.json().catch(() => ({ valid: false, error: 'Network error' }))
 }
 
-export async function confirmPasswordReset(identifier, otp, new_password, confirm_password) {
-  const r = await fetch('/api/auth/password-reset/confirm/', {
+export async function resetPassword(token, password, password2) {
+  const r = await fetch('/api/auth/reset-password/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identifier, otp, new_password, confirm_password }),
+    body: JSON.stringify({ token, password, password2 }),
   })
-  if (!r.ok) {
-    const err = await r.json().catch(() => ({}))
-    throw new Error(err.error || 'Password reset failed')
-  }
-  return await r.json()
+  const data = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(data.error || data.detail || 'Reset failed')
+  return data
 }

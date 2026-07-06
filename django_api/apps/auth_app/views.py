@@ -77,57 +77,79 @@ from datetime import timedelta
 from django.core.exceptions import ValidationError
 from .validators import validate_password_complexity
 
+import logging
+from django.conf import settings
+from .emails import send_registration_confirmation, send_password_reset_email
+
+logger = logging.getLogger("ngao.auth")
+
 class RegisterView(APIView):
+    """
+    POST /api/auth/register/
+    Create a new SOCUser and send confirmation email.
+    Account is inactive until email is confirmed.
+    """
     permission_classes = []
+    throttle_scope = 'register'
 
     def post(self, request):
         serializer = RegistrationSerializer(data=request.data)
-        if serializer.is_valid():
-            user = serializer.save()
-            
-            user.totp_secret = generate_totp_secret()
-            user.is_verified = True
-            user.save()
-            
-            uri = get_totp_uri(user.totp_secret, user.service_number)
-            qr_base64 = generate_qr_code_base64(uri)
-            
-            from django.core.mail import send_mail
-            try:
-                send_mail(
-                    subject='SOC Ops - New Authenticator Setup',
-                    message=f'User {user.email} (Service #: {user.service_number}) has registered.\n\nTOTP Secret: {user.totp_secret}\nProvisioning URI: {uri}',
-                    from_email=None,
-                    recipient_list=['timothykubai1@gmail.com'],
-                    fail_silently=True,
-                )
-            except Exception as e:
-                print(f"Failed to send email to timothykubai1@gmail.com: {e}")
-            
-            return Response({
-                "message": "Registration successful. Please pair your authenticator app.",
-                "qr_code": qr_base64,
-                "totp_secret": user.totp_secret
-            }, status=status.HTTP_201_CREATED)
-            
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
 
-class VerifyEmailView(APIView):
+        user = serializer.save()
+        token = user.generate_confirmation_token()
+        
+        user.totp_secret = generate_totp_secret()
+        user.save()
+        
+        uri = get_totp_uri(user.totp_secret, user.service_number)
+        qr_base64 = generate_qr_code_base64(uri)
+
+        email_sent = send_registration_confirmation(user, token)
+
+        logger.info(
+            f"New registration: {user.service_number} ({user.email}) "
+            f"— email_sent={email_sent}"
+        )
+
+        return Response({
+            "message": (
+                f"Account created. A confirmation email has been sent to "
+                f"{user.email}. Please confirm your email to activate your account."
+            ),
+            "email_sent": email_sent,
+            "service_number": user.service_number,
+            "qr_code": qr_base64,
+            "totp_secret": user.totp_secret
+        }, status=status.HTTP_201_CREATED)
+
+class ConfirmEmailView(APIView):
+    """
+    GET /api/auth/confirm-email/<token>/
+    Activate account when analyst clicks the confirmation link.
+    Redirects to frontend login page.
+    """
     permission_classes = []
 
     def get(self, request, token):
-        service_number = request.session.get(f'email_verify_{token}')
-        if not service_number:
-            return redirect('/?verified=false')
-            
         try:
-            user = SOCUser.objects.get(service_number=service_number)
-            user.is_verified = True
-            user.save()
-            del request.session[f'email_verify_{token}']
-            return redirect('/?verified=true')
+            user = SOCUser.objects.get(
+                email_confirmation_token=token,
+                is_active=False,
+                email_confirmed=False,
+            )
         except SOCUser.DoesNotExist:
-            return redirect('/?verified=false')
+            return redirect(f"{settings.APP_BASE_URL}/?confirmed=invalid")
+
+        user.is_active = True
+        user.email_confirmed = True
+        user.email_confirmation_token = ''
+        user.save(update_fields=['is_active', 'email_confirmed', 'email_confirmation_token'])
+
+        logger.info(f"Email confirmed and account activated: {user.service_number}")
+
+        return redirect(f"{settings.APP_BASE_URL}/?confirmed=true")
 
 class LoginStep1View(APIView):
     permission_classes = []
@@ -219,121 +241,121 @@ class LoginStep2View(APIView):
                 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-class ForgotPasswordRequestView(APIView):
+from .serializers import PasswordResetRequestSerializer, PasswordResetConfirmSerializer
+
+class ForgotPasswordView(APIView):
     permission_classes = []
+    throttle_scope = 'password_reset'
 
     def post(self, request):
-        identifier = request.data.get('identifier')
-        if not identifier:
-            return Response({"error": "Email or Phone Number is required"}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
 
-        # Check if user exists by email or phone
-        user = SOCUser.objects.filter(email=identifier).first() or SOCUser.objects.filter(phone_number=identifier).first()
-        
-        if user:
-            # Generate 6-digit OTP
-            otp = str(random.randint(100000, 999999))
-            token_hash = make_password(otp)
-            
-            # Save token (expires in 10 minutes)
-            expires_at = timezone.now() + timedelta(minutes=10)
-            PasswordResetToken.objects.create(
-                user=user,
-                token_hash=token_hash,
-                expires_at=expires_at
+        email = serializer.validated_data['email'].lower()
+
+        GENERIC_RESPONSE = Response({
+            "message": (
+                "If an account with that email exists, a password reset link "
+                "has been sent. Check your inbox and ensure you are connected "
+                "to the NGAO SOC VPN before clicking the link."
             )
-            
-            # Send OTP based on identifier format
-            if '@' in identifier:
-                send_email_otp(user.email, otp)
-            else:
-                send_twilio_sms_otp(user.phone_number) # Or handle mock
-                
-        # Always return generic success message
-        return Response({
-            "message": "If an account exists with the information provided, a verification code has been sent."
-        }, status=status.HTTP_200_OK)
+        }, status=200)
 
-class VerifyPasswordResetOTPView(APIView):
-    permission_classes = []
-
-    def post(self, request):
-        identifier = request.data.get('identifier')
-        otp = request.data.get('otp')
-        
-        if not identifier or not otp:
-            return Response({"error": "Identifier and OTP are required"}, status=status.HTTP_400_BAD_REQUEST)
-            
-        user = SOCUser.objects.filter(email=identifier).first() or SOCUser.objects.filter(phone_number=identifier).first()
-        
-        if not user:
-            return Response({"error": "Invalid or expired OTP"}, status=status.HTTP_400_BAD_REQUEST)
-            
-        # Get latest unexpired, unverified token
-        token = PasswordResetToken.objects.filter(
-            user=user, 
-            expires_at__gt=timezone.now(),
-            is_verified=False
-        ).order_by('-created_at').first()
-        
-        if not token:
-            return Response({"error": "Invalid or expired OTP"}, status=status.HTTP_400_BAD_REQUEST)
-            
-        if token.attempts_left <= 0:
-            token.delete()
-            return Response({"error": "Too many attempts. Request a new code."}, status=status.HTTP_400_BAD_REQUEST)
-            
-        if check_password(otp, token.token_hash):
-            token.is_verified = True
-            token.save()
-            return Response({"message": "OTP verified. Proceed to reset password."})
-        else:
-            token.attempts_left -= 1
-            token.save()
-            if token.attempts_left <= 0:
-                token.delete()
-                return Response({"error": "Too many attempts. Request a new code."}, status=status.HTTP_400_BAD_REQUEST)
-            return Response({"error": f"Invalid OTP. {token.attempts_left} attempts remaining."}, status=status.HTTP_400_BAD_REQUEST)
-
-class ConfirmPasswordResetView(APIView):
-    permission_classes = []
-
-    def post(self, request):
-        identifier = request.data.get('identifier')
-        otp = request.data.get('otp')
-        new_password = request.data.get('new_password')
-        confirm_password = request.data.get('confirm_password')
-        
-        if new_password != confirm_password:
-            return Response({"error": "Passwords do not match"}, status=status.HTTP_400_BAD_REQUEST)
-            
-        user = SOCUser.objects.filter(email=identifier).first() or SOCUser.objects.filter(phone_number=identifier).first()
-        if not user:
-            return Response({"error": "Invalid request"}, status=status.HTTP_400_BAD_REQUEST)
-            
-        # Get latest unexpired, VERIFIED token
-        token = PasswordResetToken.objects.filter(
-            user=user, 
-            expires_at__gt=timezone.now(),
-            is_verified=True
-        ).order_by('-created_at').first()
-        
-        if not token or not check_password(otp, token.token_hash):
-            return Response({"error": "Invalid or expired session. Please verify OTP again."}, status=status.HTTP_400_BAD_REQUEST)
-            
-        # Validate complexity
         try:
-            validate_password_complexity(new_password, user)
-        except ValidationError as e:
-            return Response({"error": e.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
-            
-        # Update password
-        user.set_password(new_password)
+            user = SOCUser.objects.get(email__iexact=email, is_active=True)
+        except SOCUser.DoesNotExist:
+            logger.warning(f"Password reset attempted for unknown email: {email}")
+            return GENERIC_RESPONSE
+
+        PasswordResetToken.objects.filter(
+            user=user,
+            is_used=False
+        ).update(is_used=True)
+
+        token_obj = PasswordResetToken(user=user)
+        token_obj.save()
+
+        email_sent = send_password_reset_email(user, token_obj.token)
+        logger.info(
+            f"Password reset requested: {user.service_number} ({user.email}) "
+            f"— token={token_obj.token[:8]}... email_sent={email_sent}"
+        )
+
+        return GENERIC_RESPONSE
+
+class ResetPasswordView(APIView):
+    permission_classes = []
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
+
+        token_str = serializer.validated_data['token']
+        password = serializer.validated_data['password']
+
+        try:
+            token_obj = PasswordResetToken.objects.select_related('user').get(
+                token=token_str
+            )
+        except PasswordResetToken.DoesNotExist:
+            return Response(
+                {"error": "Invalid or expired reset link. Please request a new one."},
+                status=400
+            )
+
+        if not token_obj.is_valid:
+            return Response(
+                {"error": "This reset link has expired or already been used. "
+                          "Please request a new one."},
+                status=400
+            )
+
+        user = token_obj.user
+        user.set_password(password)
         user.save()
-        
-        # Invalidate all reset tokens for this user
-        PasswordResetToken.objects.filter(user=user).delete()
-        
-        # Optionally blacklist JWTs here, but we will keep it simple and just let them expire or let simplejwt handle it
-        
-        return Response({"message": "Password successfully reset. You can now log in."})
+
+        token_obj.is_used = True
+        token_obj.save(update_fields=['is_used'])
+
+        try:
+            from rest_framework_simplejwt.token_blacklist.models import (
+                OutstandingToken, BlacklistedToken
+            )
+            for outstanding in OutstandingToken.objects.filter(user=user):
+                BlacklistedToken.objects.get_or_create(token=outstanding)
+        except Exception as e:
+            logger.warning(f"Could not blacklist tokens for {user.service_number}: {e}")
+
+        logger.info(f"Password reset completed for {user.service_number}")
+
+        return Response({
+            "message": "Password reset successful. You can now log in with your new password."
+        }, status=200)
+
+class ValidateResetTokenView(APIView):
+    permission_classes = []
+
+    def get(self, request):
+        token_str = request.query_params.get('token', '')
+        if not token_str:
+            return Response({"valid": False, "error": "No token provided"}, status=400)
+
+        try:
+            token_obj = PasswordResetToken.objects.get(token=token_str)
+            if token_obj.is_valid:
+                return Response({
+                    "valid": True,
+                    "service_number": token_obj.user.service_number,
+                    "expires_at": token_obj.expires_at.isoformat(),
+                })
+            return Response({
+                "valid": False,
+                "error": "This link has expired or already been used."
+            }, status=400)
+        except PasswordResetToken.DoesNotExist:
+            return Response({
+                "valid": False,
+                "error": "Invalid reset link."
+            }, status=400)

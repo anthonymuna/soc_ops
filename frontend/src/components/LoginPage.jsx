@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react'
 import { Shield, Lock, User, AlertCircle, Cpu, Mail, Phone, QrCode, KeyRound, ArrowLeft, CheckCircle, XCircle } from 'lucide-react'
 import QRCode from 'react-qr-code'
-import { loginStep1, loginStep2, requestOTP, registerUser, requestPasswordReset, verifyPasswordResetOTP, confirmPasswordReset } from '../auth'
+import { loginStep1, loginStep2, requestOTP, register, forgotPassword, validateResetToken, resetPassword } from '../auth'
 
 export default function LoginPage({ onLogin }) {
-  const [view, setView] = useState('login') // 'login', 'register', '2fa', 'register_success', 'forgot_request', 'forgot_verify', 'forgot_reset'
+  const [view, setView] = useState('login') // 'login', 'register', '2fa', 'register_success', 'forgot', 'reset'
   
   // Login State
   const [role, setRole] = useState('user')
@@ -27,7 +27,7 @@ export default function LoginPage({ onLogin }) {
   
   // Forgot Password State
   const [resetIdentifier, setResetIdentifier] = useState('')
-  const [resetOtp, setResetOtp] = useState('')
+  const [resetToken, setResetToken] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [resendCooldown, setResendCooldown] = useState(0)
@@ -39,12 +39,34 @@ export default function LoginPage({ onLogin }) {
   useEffect(() => {
     // Check if redirected from email verification
     const params = new URLSearchParams(window.location.search);
-    if (params.get('verified') === 'true') {
-      setSuccess("Account is verified.");
-    } else if (params.get('verified') === 'false') {
-      setError("Email verification failed or link expired.");
+    if (params.get('confirmed') === 'true') {
+      setSuccess("Account is verified. You can now log in.");
+    } else if (params.get('confirmed') === 'invalid') {
+      setError("Email confirmation failed or link expired.");
+    } else if (params.get('reset_token')) {
+      const token = params.get('reset_token')
+      setResetToken(token)
+      validateToken(token)
     }
   }, []);
+
+  async function validateToken(token) {
+    setLoading(true)
+    try {
+      const res = await validateResetToken(token)
+      if (res.valid) {
+        setView('reset')
+      } else {
+        setError(res.error || "Invalid reset token")
+        setView('forgot')
+      }
+    } catch (err) {
+      setError("Failed to validate reset link")
+      setView('forgot')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   // Resend cooldown timer
   useEffect(() => {
@@ -70,10 +92,8 @@ export default function LoginPage({ onLogin }) {
     setSuccess('')
     setLoading(true)
     try {
-      const result = await requestPasswordReset(resetIdentifier)
+      const result = await forgotPassword(resetIdentifier)
       setSuccess(result.message)
-      setView('forgot_verify')
-      setResendCooldown(60)
     } catch (err) {
       setError(err.message || 'Request failed')
     } finally {
@@ -81,23 +101,7 @@ export default function LoginPage({ onLogin }) {
     }
   }
 
-  async function handleForgotVerify(e) {
-    e.preventDefault()
-    setError('')
-    setSuccess('')
-    setLoading(true)
-    try {
-      const result = await verifyPasswordResetOTP(resetIdentifier, resetOtp)
-      setSuccess(result.message)
-      setView('forgot_reset')
-    } catch (err) {
-      setError(err.message || 'Verification failed')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function handleForgotConfirm(e) {
+  async function handleResetPassword(e) {
     e.preventDefault()
     setError('')
     setSuccess('')
@@ -107,30 +111,21 @@ export default function LoginPage({ onLogin }) {
     }
     setLoading(true)
     try {
-      const result = await confirmPasswordReset(resetIdentifier, resetOtp, newPassword, confirmNewPassword)
-      setSuccess('Password successfully reset! You can now log in.')
+      const result = await resetPassword(resetToken, newPassword, confirmNewPassword)
+      setSuccess(result.message || 'Password successfully reset! You can now log in.')
       setResetIdentifier('')
-      setResetOtp('')
+      setResetToken('')
       setNewPassword('')
       setConfirmNewPassword('')
       setView('login')
+      
+      // Clear URL params
+      const url = new URL(window.location)
+      url.searchParams.delete('reset_token')
+      window.history.replaceState({}, '', url)
+      
     } catch (err) {
       setError(err.message || 'Password reset failed')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function handleResendCode() {
-    if (resendCooldown > 0) return
-    setError('')
-    setLoading(true)
-    try {
-      await requestPasswordReset(resetIdentifier)
-      setSuccess('A new verification code has been sent.')
-      setResendCooldown(60)
-    } catch (err) {
-      setError(err.message || 'Failed to resend code')
     } finally {
       setLoading(false)
     }
@@ -210,7 +205,7 @@ export default function LoginPage({ onLogin }) {
     setSuccess('')
     setLoading(true)
     try {
-      const result = await registerUser(regData)
+      const result = await register(regData)
       setRegisterResult(result)
       setServiceNumber(regData.service_number)
       setSelectedMethod('authenticator')
@@ -304,7 +299,7 @@ export default function LoginPage({ onLogin }) {
                 </button>
               </form>
               <div className="mt-4 flex items-center justify-between">
-                <button onClick={() => { setError(''); setSuccess(''); setView('forgot_request') }} className="text-xs text-amber-400 hover:text-amber-300 transition-colors">
+                <button onClick={() => { setError(''); setSuccess(''); setView('forgot') }} className="text-xs text-amber-400 hover:text-amber-300 transition-colors">
                   Forgot Password?
                 </button>
                 <button onClick={() => setView('register')} className="text-xs text-cyan-500 hover:text-cyan-400 transition-colors">
@@ -487,28 +482,28 @@ export default function LoginPage({ onLogin }) {
             </div>
           )}
 
-          {/* FORGOT PASSWORD - REQUEST VIEW */}
-          {view === 'forgot_request' && (
+          {/* FORGOT PASSWORD VIEW */}
+          {view === 'forgot' && (
             <>
               <h2 className="text-sm font-semibold text-amber-400 uppercase tracking-widest mb-2 flex items-center gap-2">
                 <KeyRound className="w-4 h-4" /> Password Recovery
               </h2>
               <p className="text-xs text-slate-400 mb-6">
-                Enter your registered email address or phone number to receive a verification code.
+                Enter your registered email address to receive a password reset link.
               </p>
               <form onSubmit={handleForgotRequest} className="space-y-5">
                 <div>
-                  <label className="block text-xs text-amber-400/70 uppercase tracking-wider mb-2 font-semibold">Email or Phone Number</label>
+                  <label className="block text-xs text-amber-400/70 uppercase tracking-wider mb-2 font-semibold">Email Address</label>
                   <div className="relative group">
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-500/50" />
-                    <input type="text" value={resetIdentifier} onChange={e => setResetIdentifier(e.target.value)} required
+                    <input type="email" value={resetIdentifier} onChange={e => setResetIdentifier(e.target.value)} required
                            className="w-full bg-black/40 border border-amber-500/20 rounded-lg pl-10 pr-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-amber-400"
-                           placeholder="email@example.com or +254..." />
+                           placeholder="email@example.com" />
                   </div>
                 </div>
                 <button type="submit" disabled={loading}
                         className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
-                  {loading ? 'Sending...' : 'Send Verification Code'}
+                  {loading ? 'Sending...' : 'Send Reset Link'}
                 </button>
               </form>
               <div className="mt-4 text-center">
@@ -519,41 +514,8 @@ export default function LoginPage({ onLogin }) {
             </>
           )}
 
-          {/* FORGOT PASSWORD - VERIFY OTP VIEW */}
-          {view === 'forgot_verify' && (
-            <>
-              <h2 className="text-sm font-semibold text-amber-400 uppercase tracking-widest mb-2 flex items-center gap-2">
-                <Shield className="w-4 h-4" /> Verify Code
-              </h2>
-              <p className="text-xs text-slate-400 mb-6">
-                Enter the 6-digit verification code sent to <span className="text-cyan-400 font-mono">{resetIdentifier}</span>.
-              </p>
-              <form onSubmit={handleForgotVerify} className="space-y-5">
-                <div>
-                  <label className="block text-xs text-amber-400/70 uppercase tracking-wider mb-2 font-semibold">Verification Code</label>
-                  <input type="text" value={resetOtp} onChange={e => setResetOtp(e.target.value)} required
-                         className="w-full bg-black/40 border border-amber-500/20 rounded-lg px-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-amber-400 text-center tracking-widest text-lg font-mono"
-                         placeholder="000000" maxLength={6} />
-                </div>
-                <button type="submit" disabled={loading}
-                        className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
-                  {loading ? 'Verifying...' : 'Verify Code'}
-                </button>
-              </form>
-              <div className="mt-4 flex items-center justify-between">
-                <button onClick={() => { setError(''); setSuccess(''); setView('forgot_request') }} className="text-xs text-slate-400 hover:text-slate-300 transition-colors flex items-center gap-1">
-                  <ArrowLeft className="w-3 h-3" /> Back
-                </button>
-                <button onClick={handleResendCode} disabled={resendCooldown > 0 || loading}
-                        className={`text-xs transition-colors ${resendCooldown > 0 ? 'text-slate-600 cursor-not-allowed' : 'text-amber-400 hover:text-amber-300'}`}>
-                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Code'}
-                </button>
-              </div>
-            </>
-          )}
-
-          {/* FORGOT PASSWORD - RESET PASSWORD VIEW */}
-          {view === 'forgot_reset' && (
+          {/* RESET PASSWORD VIEW */}
+          {view === 'reset' && (
             <>
               <h2 className="text-sm font-semibold text-amber-400 uppercase tracking-widest mb-2 flex items-center gap-2">
                 <Lock className="w-4 h-4" /> Create New Password
@@ -561,7 +523,7 @@ export default function LoginPage({ onLogin }) {
               <p className="text-xs text-slate-400 mb-6">
                 Create a strong new password for your account.
               </p>
-              <form onSubmit={handleForgotConfirm} className="space-y-4">
+              <form onSubmit={handleResetPassword} className="space-y-4">
                 <div>
                   <label className="block text-xs text-amber-400/70 uppercase tracking-wider mb-2 font-semibold">New Password</label>
                   <div className="relative group">
@@ -598,7 +560,12 @@ export default function LoginPage({ onLogin }) {
                 </button>
               </form>
               <div className="mt-4 text-center">
-                <button onClick={() => { setError(''); setSuccess(''); setView('login') }} className="text-xs text-slate-400 hover:text-slate-300 transition-colors flex items-center justify-center gap-1 mx-auto">
+                <button onClick={() => { 
+                  setError(''); setSuccess(''); setView('login');
+                  const url = new URL(window.location);
+                  url.searchParams.delete('reset_token');
+                  window.history.replaceState({}, '', url);
+                }} className="text-xs text-slate-400 hover:text-slate-300 transition-colors flex items-center justify-center gap-1 mx-auto">
                   <ArrowLeft className="w-3 h-3" /> Cancel & Return to Login
                 </button>
               </div>
