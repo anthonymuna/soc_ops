@@ -10,6 +10,7 @@ export function setToken(token) {
 
 export function clearToken() {
   sessionStorage.removeItem(TOKEN_KEY)
+  sessionStorage.removeItem('s4_user')
 }
 
 export function isLoggedIn() {
@@ -55,7 +56,15 @@ export async function loginStep2(service_number, code, method) {
   const data = await r.json()
   const token = data.access || data.token
   setToken(token)
-  return token
+  if (data.user) {
+    sessionStorage.setItem('s4_user', JSON.stringify(data.user))
+  }
+  return data
+}
+
+export function getUserProfile() {
+  const u = sessionStorage.getItem('s4_user')
+  return u ? JSON.parse(u) : null
 }
 
 export async function register(userData) {

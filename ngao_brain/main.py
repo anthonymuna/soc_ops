@@ -11,6 +11,8 @@ from elasticsearch import Elasticsearch
 from agent import get_agent_executor, QWEN_BASE_URL, QWEN_API_KEY
 from prompts import CHAT_SYSTEM_PROMPT
 from triage import start_triage_consumer
+from fastapi.responses import StreamingResponse
+import json
 from tools.execute_action import execute_approved_action
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -92,6 +94,45 @@ def chat(body: ChatRequest, token: dict = Depends(verify_token)):
     except Exception as e:
         logger.error(f"Agent execution error: {e}")
         raise HTTPException(status_code=500, detail=f"Agent failed to execute: {str(e)}")
+
+@app.post("/chat/stream")
+async def chat_stream(body: ChatRequest, token: dict = Depends(verify_token)):
+    from langchain_core.messages import HumanMessage, AIMessage
+    
+    chat_history = []
+    for h in body.history:
+        role = h.get("role")
+        content = h.get("content", "")
+        if role == "user":
+            chat_history.append(HumanMessage(content=content))
+        elif role == "assistant":
+            chat_history.append(AIMessage(content=content))
+            
+    logger.info(f"Received streaming chat query from user: {body.message}")
+    
+    agent_executor = get_agent_executor(CHAT_SYSTEM_PROMPT)
+    
+    async def event_generator():
+        try:
+            async for event in agent_executor.astream_events(
+                {"input": body.message, "chat_history": chat_history},
+                version="v1"
+            ):
+                kind = event["event"]
+                if kind == "on_chat_model_stream":
+                    content = event["data"]["chunk"].content
+                    if content:
+                        yield f"data: {json.dumps({'type': 'token', 'content': content})}\n\n"
+                elif kind == "on_tool_start":
+                    yield f"data: {json.dumps({'type': 'tool_start', 'tool': event['name'], 'input': str(event['data'].get('input'))})}\n\n"
+                elif kind == "on_tool_end":
+                    yield f"data: {json.dumps({'type': 'tool_end', 'tool': event['name']})}\n\n"
+            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+        except Exception as e:
+            logger.error(f"Agent stream error: {e}")
+            yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
+            
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 @app.get("/triage")
 def get_triage(token: dict = Depends(verify_token)):

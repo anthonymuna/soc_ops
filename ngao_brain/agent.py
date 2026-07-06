@@ -18,6 +18,7 @@ llm = ChatOpenAI(
     model=QWEN_MODEL,
     temperature=0.1,
     http_client=httpx.Client(verify=False, timeout=120.0),
+    http_async_client=httpx.AsyncClient(verify=False, timeout=120.0),
 )
 
 

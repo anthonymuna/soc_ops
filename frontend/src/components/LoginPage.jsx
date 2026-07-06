@@ -190,8 +190,15 @@ export default function LoginPage({ onLogin }) {
     setError('')
     setLoading(true)
     try {
-      await loginStep2(serviceNumber, otpCode, selectedMethod)
-      onLogin()
+      const result = await loginStep2(serviceNumber, otpCode, selectedMethod)
+      if (result.message === 'Account is verified.') {
+        setSuccess('Account is verified.')
+        setTimeout(() => {
+          onLogin()
+        }, 2000)
+      } else {
+        onLogin()
+      }
     } catch (err) {
       setError(err.message || 'Invalid OTP')
     } finally {
@@ -316,25 +323,7 @@ export default function LoginPage({ onLogin }) {
                 <Shield className="w-4 h-4" /> Two-Factor Authentication
               </h2>
               <form onSubmit={handleVerify2FA} className="space-y-5">
-                {totpKey && (
-                  <div className="mb-4 bg-black/40 border border-cyan-500/20 p-4 rounded-lg text-center mx-auto shadow-lg">
-                    <p className="text-sm font-semibold text-cyan-400 mb-2 uppercase tracking-wider">
-                      Setup Google Authenticator
-                    </p>
-                    <p className="text-xs text-slate-400 mb-4 px-2">
-                      If you haven't paired your device yet, scan this QR code or enter the setup key manually in the Google Authenticator app:
-                    </p>
-                    
-                    <div className="bg-white p-3 rounded-xl inline-block mb-4 shadow-lg">
-                      <QRCode value={`otpauth://totp/NGAO%20SOC:${serviceNumber}?secret=${totpKey}&issuer=NGAO%20SOC`} size={150} />
-                    </div>
 
-                    <div className="bg-black/60 p-3 rounded border border-cyan-500/30">
-                      <p className="text-xs text-slate-500 mb-1">Manual Setup Key:</p>
-                      <code className="text-cyan-400 font-mono tracking-widest text-lg block break-all">{totpKey}</code>
-                    </div>
-                  </div>
-                )}
 
                 <div>
                   <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">Enter Google Authenticator Code</label>
@@ -374,8 +363,27 @@ export default function LoginPage({ onLogin }) {
                 </div>
                 <div>
                   <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Rank</label>
-                  <input type="text" value={regData.rank} onChange={e => setRegData({...regData, rank: e.target.value})} required
-                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
+                  <select value={regData.rank} onChange={e => setRegData({...regData, rank: e.target.value})} required
+                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400">
+                    <option value="" disabled className="bg-[#0a0f18]">Select Rank</option>
+                    <option value="SPTE" className="bg-[#0a0f18]">SPTE</option>
+                    <option value="LC/CPL" className="bg-[#0a0f18]">LC/CPL</option>
+                    <option value="CPL" className="bg-[#0a0f18]">CPL</option>
+                    <option value="SGT" className="bg-[#0a0f18]">SGT</option>
+                    <option value="SSGT" className="bg-[#0a0f18]">SSGT</option>
+                    <option value="W0II" className="bg-[#0a0f18]">W0II</option>
+                    <option value="W01" className="bg-[#0a0f18]">W01</option>
+                    <option value="2LT" className="bg-[#0a0f18]">2LT</option>
+                    <option value="LT" className="bg-[#0a0f18]">LT</option>
+                    <option value="CAPT" className="bg-[#0a0f18]">CAPT</option>
+                    <option value="MAJ" className="bg-[#0a0f18]">MAJ</option>
+                    <option value="LT COL" className="bg-[#0a0f18]">LT COL</option>
+                    <option value="COL" className="bg-[#0a0f18]">COL</option>
+                    <option value="BRIG" className="bg-[#0a0f18]">BRIG</option>
+                    <option value="MAJ GEN" className="bg-[#0a0f18]">MAJ GEN</option>
+                    <option value="LT GEN" className="bg-[#0a0f18]">LT GEN</option>
+                    <option value="GEN" className="bg-[#0a0f18]">GEN</option>
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Service</label>
@@ -391,25 +399,13 @@ export default function LoginPage({ onLogin }) {
                   <input type="text" value={regData.unit} onChange={e => setRegData({...regData, unit: e.target.value})} required
                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
                 </div>
-                <div>
-                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Role</label>
-                  <select value={regData.role} onChange={e => setRegData({...regData, role: e.target.value})}
-                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400">
-                    <option value="Soc Analyst" className="bg-[#0a0f18]">Soc Analyst</option>
-                    <option value="Soldier" className="bg-[#0a0f18]">Soldier</option>
-                    <option value="Executive" className="bg-[#0a0f18]">Executive</option>
-                  </select>
-                </div>
+
                 <div>
                   <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Email Address</label>
                   <input type="email" value={regData.email} onChange={e => setRegData({...regData, email: e.target.value})} required
                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
                 </div>
-                <div>
-                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Phone Number</label>
-                  <input type="text" value={regData.phone_number} onChange={e => setRegData({...regData, phone_number: e.target.value})} required placeholder="+254..."
-                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
-                </div>
+
                 <div>
                   <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Password</label>
                   <input type="password" value={regData.password} onChange={e => setRegData({...regData, password: e.target.value})} required

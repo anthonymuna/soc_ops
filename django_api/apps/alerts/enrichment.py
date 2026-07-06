@@ -271,7 +271,7 @@ def _discover_new_ips():
         r = es.search(index="ngao-ml-alerts", body={
             "query": {"range": {"ml_detected_at": {"gte": "now-90d"}}},
             "size": 0,
-            "aggs": {"unique_ips": {"terms": {"field": "src_ip", "size": 200}}}
+            "aggs": {"unique_ips": {"terms": {"field": "src_ip.keyword", "size": 200}}}
         })
         known_ips = set(ThreatActorProfile.objects.values_list("ip_address", flat=True))
         

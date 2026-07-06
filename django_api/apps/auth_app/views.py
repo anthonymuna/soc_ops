@@ -231,10 +231,20 @@ class LoginStep2View(APIView):
                 is_valid = (code == expected)
                 
             if is_valid:
+                if not user.is_active or not user.email_confirmed:
+                    user.is_active = True
+                    user.email_confirmed = True
+                    user.save(update_fields=['is_active', 'email_confirmed'])
+                    
                 refresh = RefreshToken.for_user(user)
                 return Response({
                     'refresh': str(refresh),
                     'access': str(refresh.access_token),
+                    'message': 'Account is verified.',
+                    'user': {
+                        'name': user.name,
+                        'rank': user.rank
+                    }
                 })
             else:
                 return Response({"error": "Invalid OTP code"}, status=status.HTTP_401_UNAUTHORIZED)

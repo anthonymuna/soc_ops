@@ -4,7 +4,7 @@ import {
   Settings, Layers, Map, Activity, Clock, FileText, Crosshair, ChevronDown, User as UserIcon, Brain
 } from 'lucide-react'
 import { useSOC } from './hooks/useSOC'
-import { isLoggedIn, logout, getToken, updateUserCards } from './auth'
+import { isLoggedIn, logout, getToken, updateUserCards, getUserProfile } from './auth'
 import LoginPage from './components/LoginPage'
 import AlertFeed from './components/AlertFeed'
 import MitreHeatmap from './components/MitreHeatmap'
@@ -13,12 +13,14 @@ import MitreFilteredEvents from './components/MitreFilteredEvents'
 import TriageQueue from './components/TriageQueue'
 import ChatPanel from './components/ChatPanel'
 import ThreatIntelligence from './components/ThreatIntelligence'
+import CriticalThreats from './components/CriticalThreats'
 import ThreatHunting from './components/ThreatHunting'
 import PredictiveAnalysis from './components/PredictiveAnalysis'
 import ReportGenerator from './components/ReportGenerator'
 import SettingsView from './components/Settings'
 import ThreatMap from './components/ThreatMap'
-import RawLogsViewer from './components/RawLogsViewer'
+
+import InvestigationModal from './components/InvestigationModal'
 import { getAgentName, getSrcIp, getDstIp, getAlertId } from './utils/fieldExtractor'
 
 const CONNECTORS = [
@@ -97,6 +99,15 @@ function Dashboard({ onLogout, onUnauth }) {
   const { health, stats, alerts, history, error, lastTick } = useSOC(10000, onUnauth, selectedConnector, timeframe)
   const [alertFilter, setAlertFilter] = useState('all')
   const [savedAlerts, setSavedAlerts] = useState(new Set())
+  const [selectedIncidentDetails, setSelectedIncidentDetails] = useState(null)
+  const userProfile = getUserProfile()
+  
+  const getDisplayName = () => {
+    if (!userProfile) return 'SOC Analyst'
+    const nameParts = userProfile.name?.trim().split(' ') || []
+    const surname = nameParts.length > 1 ? nameParts[nameParts.length - 1] : nameParts[0] || 'Analyst'
+    return `${userProfile.rank || 'SOC'} ${surname}`
+  }
 
   const filteredAlertsByMitre = useMemo(() => {
     if (!selectedMitreId) return [];
@@ -144,20 +155,7 @@ function Dashboard({ onLogout, onUnauth }) {
   }, [alerts, selectedMitreId]);
 
   const handleInvestigate = useCallback((alert) => {
-    const mitreId = alert.mitre_id || 'T1059'
-    const srcIp = getSrcIp(alert) || 'unknown'
-    const agent = getAgentName(alert)
-    const eventType = alert.event_type || 'Anomaly'
-    
-    const msg = `Investigate alert: MITRE ID ${mitreId} (${eventType}) detected from agent "${agent}" (Source IP: ${srcIp}). Please analyze this incident.`
-    
-    const event = new CustomEvent('ai-investigate', {
-      detail: { message: msg }
-    })
-    window.dispatchEvent(event)
-
-    setRawLogSearchTerm(srcIp !== 'unknown' ? srcIp : agent || '')
-    setTab('raw_logs')
+    setSelectedIncidentDetails(alert);
   }, [])
 
   const handleSaveIncident = useCallback(async (alert) => {
@@ -215,7 +213,7 @@ function Dashboard({ onLogout, onUnauth }) {
           {[
             { id: 'dashboard', icon: <Layers className="w-4 h-4" />, label: 'Dashboard' },
             { id: 'incidents', icon: <AlertTriangle className="w-4 h-4" />, label: 'Incidents' },
-            { id: 'raw_logs', icon: <Database className="w-4 h-4" />, label: 'Raw Logs' },
+            { id: 'critical_threats', icon: <Shield className="w-4 h-4" />, label: 'Critical Threats' },
             { id: 'predictive_analysis', icon: <Brain className="w-4 h-4" />, label: 'Predictive Analysis' },
             { id: 'threat_intel', icon: <Activity className="w-4 h-4" />, label: 'Threat Intel' },
             { id: 'hunt', icon: <Crosshair className="w-4 h-4" />, label: 'Hunt' },
@@ -267,7 +265,7 @@ function Dashboard({ onLogout, onUnauth }) {
               <UserIcon className="w-4 h-4" />
             </div>
             <div className="hidden sm:flex flex-col">
-              <span className="text-xs font-semibold text-slate-200">SOC Analyst</span>
+              <span className="text-xs font-semibold text-slate-200">{getDisplayName()}</span>
               <span className="text-[9px] text-slate-500 font-mono">Tier-1 • {new Date().toLocaleTimeString('en-US', { hour12: false })}</span>
             </div>
           </div>
@@ -514,6 +512,14 @@ function Dashboard({ onLogout, onUnauth }) {
             </div>
           )}
 
+          {tab === 'critical_threats' && (
+            <CriticalThreats 
+              alerts={alerts} 
+              connector={selectedConnector} 
+              userProfile={userProfile} 
+            />
+          )}
+
           {tab === 'threat_intel' && (
             <ThreatIntelligence onUnauth={onUnauth} />
           )}
@@ -534,9 +540,7 @@ function Dashboard({ onLogout, onUnauth }) {
             <ThreatMap />
           )}
 
-          {tab === 'raw_logs' && (
-            <RawLogsViewer onUnauth={onUnauth} selectedConnector={selectedConnector} timeframe={timeframe} initialSearch={rawLogSearchTerm} />
-          )}
+
 
           {tab === 'settings' && (
             <SettingsView onUnauth={onUnauth} />
@@ -552,6 +556,12 @@ function Dashboard({ onLogout, onUnauth }) {
 
       {/* Floating ChatPanel (Langchain AI) */}
       <ChatPanel onUnauth={onUnauth} />
+
+      {/* Investigation Details Modal */}
+      <InvestigationModal 
+        alert={selectedIncidentDetails} 
+        onClose={() => setSelectedIncidentDetails(null)} 
+      />
     </div>
   )
 }

@@ -43,7 +43,7 @@ const ThreatIntelligence = ({ onUnauth }) => {
       return;
     }
     try {
-      const resp = await fetch('/api/alerts/threat-intelligence/', {
+      const resp = await fetch('/api/alerts/ti/', {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
@@ -76,7 +76,7 @@ const ThreatIntelligence = ({ onUnauth }) => {
     const token = getToken();
     if (!token) return;
     try {
-      const resp = await fetch(`/api/alerts/threat-intelligence/${ip}/`, {
+      const resp = await fetch(`/api/alerts/ti/${ip}/`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -128,7 +128,7 @@ const ThreatIntelligence = ({ onUnauth }) => {
     const token = getToken();
     if (!token) return;
     try {
-      const resp = await fetch(`/api/alerts/threat-intelligence/${ip}/whitelist/`, {
+      const resp = await fetch(`/api/alerts/ti/${ip}/whitelist/`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -148,7 +148,7 @@ const ThreatIntelligence = ({ onUnauth }) => {
     const token = getToken();
     if (!token) return;
     try {
-      const resp = await fetch(`/api/alerts/threat-intelligence/enrich/`, {
+      const resp = await fetch(`/api/alerts/ti/enrich/`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -170,7 +170,7 @@ const ThreatIntelligence = ({ onUnauth }) => {
     const token = getToken();
     if (!token) return;
     try {
-      const resp = await fetch('/api/brain/chat/', {
+      const resp = await fetch('/api/brain/ask/', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

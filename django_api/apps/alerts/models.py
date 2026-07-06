@@ -18,6 +18,16 @@ class BlockedIP(models.Model):
     is_active = models.BooleanField(default=True)
     unblocked_at = models.DateTimeField(null=True, blank=True)
 
+class PredictiveAnalysisReport(models.Model):
+    created_at = models.DateTimeField(auto_now_add=True)
+    analysis = models.TextField()
+    alerts_analyzed = models.IntegerField(default=0)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Predictive Analysis - {self.created_at.strftime('%Y-%m-%d %H:%M')}"
 
 class PendingAction(models.Model):
     triage_id = models.CharField(max_length=100, unique=True)

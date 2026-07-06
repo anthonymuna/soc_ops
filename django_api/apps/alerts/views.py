@@ -194,86 +194,41 @@ class MLProxyView(APIView):
 
 class PredictiveAnalysisView(APIView):
     def get(self, request):
-        limit = int(request.GET.get('limit', 25))
-        from datetime import datetime, timezone, timedelta
-        since = (datetime.now(timezone.utc) - timedelta(days=70)).isoformat()
+        from .models import PredictiveAnalysisReport
+        limit = int(request.GET.get('limit', 10))
+        reports = PredictiveAnalysisReport.objects.all()[:limit]
         
-        must_clauses = [
-            {"range": {"ml_detected_at": {"gte": since}}},
-            {"term": {"connector.keyword": "wazuh"}}
-        ]
+        if not reports:
+            return Response({"reports": []})
+            
+        data = []
+        for r in reports:
+            data.append({
+                "id": r.id,
+                "created_at": r.created_at,
+                "analysis": r.analysis,
+                "alerts_analyzed": r.alerts_analyzed
+            })
+            
+        return Response({"reports": data})
+        
+    def post(self, request):
+        from django.core.management import call_command
         try:
-            resp = es.search(
-                index=settings.ES_ALERT_INDEX,
-                body={
-                    "query": {"bool": {"must": must_clauses}},
-                    "size": limit,
-                    "sort": [{"ml_detected_at": {"order": "desc"}}],
-                },
-            )
-            alerts = [h["_source"] for h in resp["hits"]["hits"]]
-        except NotFoundError:
-            alerts = []
-
-        if not alerts:
-            return Response({"analysis": "No recent Wazuh anomalies found to perform predictive analysis."})
-
-        prompt_lines = ["Analyze the following recent security anomalies and predict potential attacker intent or next steps. Highlight critical risks:\n"]
-        for a in alerts:
-            ts = a.get('ml_detected_at', '')
-            evt = a.get('event_type', '')
-            desc = a.get('wazuh_description', '')
-            if len(desc) > 100:
-                desc = desc[:97] + '...'
-            src = a.get('src_ip', 'Unknown')
-            dst = a.get('dst_ip', 'Unknown')
-            mitre = a.get('mitre_techniques', [])
-            prompt_lines.append(f"- Time: {ts} | Type: {evt} | Desc: {desc} | Src: {src} | Dst: {dst} | MITRE: {mitre}")
-        
-        prompt = "\n".join(prompt_lines)
-        
-        system_prompt = (
-            "You are a senior SOC analyst. Provide a predictive threat analysis of the provided anomalies. "
-            "IMPORTANT: Interconnect your analysis with the MITRE ATT&CK framework. "
-            "The system actively monitors these specific MITRE techniques: "
-            "T1046 (Net Scan), T1018 (Remote Sys), T1049 (Net Conns), T1057 (Proc Disc), T1082 (Sys Info), T1083 (File Disc), "
-            "T1078 (Valid Accts), T1110 (Brute Force), T1110.001 (Pwd Guess), T1021 (Remote Svc), T1041 (Exfil C2), "
-            "T1071 (C2 Beacon), T1105 (Tool Transfer), T1059 (Cmd Exec), T1068 (Priv Esc), T1498 (Net DoS). "
-            "CRITICAL INSTRUCTION: You MUST structure your response into EXACTLY THREE distinct sections using markdown headers. Under each header, write a full, comprehensive paragraph of at least 4-5 sentences. Do NOT write a single short block of text. Do NOT use bullet points or lists.\n\n"
-            "### 1. Current Threat Landscape\n"
-            "(Write a detailed paragraph of at least 4-5 sentences explaining how the current anomalies map to the MITRE framework. No bullet points.)\n\n"
-            "### 2. Logical Progression Vector\n"
-            "(Write a detailed paragraph of at least 4-5 sentences theoretically demonstrating how an attacker would leverage these initial access indicators to escalate privileges or exploit the system. No bullet points.)\n\n"
-            "### 3. Predicted Target Techniques\n"
-            "(Write a detailed paragraph of at least 4-5 sentences explicitly predicting the NEXT likely MITRE techniques the attacker will attempt from the provided list, and explaining how they might disrupt services. No bullet points.)"
-        )
-
-        payload = {
-            "model": settings.QWEN_MODEL,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": prompt}
-            ],
-            "max_tokens": 1500
-        }
-        
-        try:
-            with httpx.Client(verify=False) as client:
-                res = client.post(
-                    f"{settings.QWEN_BASE_URL}/chat/completions",
-                    headers={"Authorization": f"Bearer {settings.QWEN_API_KEY}"},
-                    json=payload,
-                    timeout=120
-                )
-                res.raise_for_status()
-                data = res.json()
-                analysis = data['choices'][0]['message']['content']
-        except httpx.HTTPStatusError as e:
-            err_text = e.response.text
-            return Response({"analysis": f"**API Validation Error**: Qwen rejected the payload.\n\n**Details:**\n`{err_text}`"})
+            call_command('generate_predictive_analysis')
+            from .models import PredictiveAnalysisReport
+            latest = PredictiveAnalysisReport.objects.first()
+            if latest:
+                return Response({
+                    "id": latest.id,
+                    "created_at": latest.created_at,
+                    "analysis": latest.analysis,
+                    "alerts_analyzed": latest.alerts_analyzed
+                })
+            else:
+                return Response({"error": "Failed to generate analysis"}, status=500)
         except Exception as e:
-            return Response({"analysis": f"**System Error**: Failed to reach Qwen AI endpoint (`10.101.7.72`).\n\n**Details:**\n`{str(e)}`"})
-        return Response({"analysis": analysis})
+            return Response({"error": str(e)}, status=500)
 
 
 class ThreatIntelligenceView(APIView):

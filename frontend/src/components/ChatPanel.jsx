@@ -43,12 +43,13 @@ export default function ChatPanel({ onUnauth }) {
       }
       
       try {
+        setLoading(true)
         const history = [...messages, userMsg].map(m => ({
           role: m.role,
           content: m.content
         }))
         
-        const resp = await fetch('/api/brain/chat/', {
+        const resp = await fetch('/api/brain/ask/', {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${token}`,
@@ -62,19 +63,56 @@ export default function ChatPanel({ onUnauth }) {
           return
         }
         
-        const resData = await resp.json()
         if (!resp.ok) {
-          throw new Error(resData.message || `Chat request failed: ${resp.statusText}`)
+          throw new Error(`Chat request failed: ${resp.statusText}`)
         }
         
         setMessages(prev => [
           ...prev,
-          {
-            role: 'assistant',
-            content: resData.reply,
-            tool_calls: resData.tool_calls
-          }
+          { role: 'assistant', content: '', tool_calls: [] }
         ])
+        setLoading(false)
+
+        const reader = resp.body.getReader()
+        const decoder = new TextDecoder()
+        let currentReply = ""
+        let currentTools = []
+        
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          const chunk = decoder.decode(value, { stream: true })
+          const lines = chunk.split('\n')
+          
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              const rawData = line.slice(6).trim()
+              if (!rawData) continue
+              try {
+                const data = JSON.parse(rawData)
+                if (data.type === 'token') {
+                  currentReply += data.content
+                } else if (data.type === 'tool_start') {
+                  currentTools.push({ tool: data.tool, input: data.input, output: '' })
+                } else if (data.type === 'error') {
+                  setError(data.message)
+                }
+                
+                setMessages(prev => {
+                  const newMessages = [...prev]
+                  newMessages[newMessages.length - 1] = {
+                    role: 'assistant',
+                    content: currentReply,
+                    tool_calls: [...currentTools]
+                  }
+                  return newMessages
+                })
+              } catch (e) {
+                console.error("SSE Parse error", e)
+              }
+            }
+          }
+        }
       } catch (err) {
         setError(err.message)
         setMessages(prev => [
@@ -99,7 +137,6 @@ export default function ChatPanel({ onUnauth }) {
 
     setInput('')
     setError(null)
-    setLoading(true)
 
     // Add user message
     const userMsg = { role: 'user', content: msg }
@@ -113,13 +150,14 @@ export default function ChatPanel({ onUnauth }) {
     }
 
     try {
+      setLoading(true)
       // Build history mapping including the current user message
       const history = [...messages, userMsg].map(m => ({
         role: m.role,
         content: m.content
       }))
 
-      const resp = await fetch('/api/brain/chat/', {
+      const resp = await fetch('/api/brain/ask/', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -133,20 +171,56 @@ export default function ChatPanel({ onUnauth }) {
         return
       }
 
-      const resData = await resp.json()
       if (!resp.ok) {
-        throw new Error(resData.message || `Chat request failed: ${resp.statusText}`)
+        throw new Error(`Chat request failed: ${resp.statusText}`)
       }
-
-      // Add assistant response
+      
       setMessages(prev => [
         ...prev,
-        {
-          role: 'assistant',
-          content: resData.reply,
-          tool_calls: resData.tool_calls
-        }
+        { role: 'assistant', content: '', tool_calls: [] }
       ])
+      setLoading(false)
+
+      const reader = resp.body.getReader()
+      const decoder = new TextDecoder()
+      let currentReply = ""
+      let currentTools = []
+      
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const chunk = decoder.decode(value, { stream: true })
+        const lines = chunk.split('\n')
+        
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const rawData = line.slice(6).trim()
+            if (!rawData) continue
+            try {
+              const data = JSON.parse(rawData)
+              if (data.type === 'token') {
+                currentReply += data.content
+              } else if (data.type === 'tool_start') {
+                currentTools.push({ tool: data.tool, input: data.input, output: '' })
+              } else if (data.type === 'error') {
+                setError(data.message)
+              }
+              
+              setMessages(prev => {
+                const newMessages = [...prev]
+                newMessages[newMessages.length - 1] = {
+                  role: 'assistant',
+                  content: currentReply,
+                  tool_calls: [...currentTools]
+                }
+                return newMessages
+              })
+            } catch (e) {
+              console.error("SSE Parse error", e)
+            }
+          }
+        }
+      }
     } catch (err) {
       setError(err.message)
       setMessages(prev => [

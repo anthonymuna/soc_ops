@@ -13,9 +13,30 @@ def admin_login_denied(request):
     ''', status=403)
 
 def custom_admin_logout(request):
+    user_str = "Admin"
+    if request.user.is_authenticated:
+        if hasattr(request.user, 'rank') and hasattr(request.user, 'name'):
+            if request.user.rank or request.user.name:
+                user_str = f"{request.user.rank} {request.user.name}".strip()
+            else:
+                user_str = getattr(request.user, 'service_number', 'User')
+                
     logout(request)
-    frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
-    return redirect(frontend_url)
+    frontend_url = os.getenv("APP_BASE_URL", "http://10.104.4.68")
+    
+    return HttpResponse(f'''
+        <div style="display:flex; justify-content:center; align-items:center; height:100vh; background-color:#0a0f18; margin:0; font-family:sans-serif;">
+            <div style="text-align:center;">
+                <h1 style="color:#22d3ee; font-size:3rem; text-transform:uppercase; border: 5px solid #22d3ee; padding: 40px; box-shadow: 0 0 50px rgba(34, 211, 238, 0.3);">{user_str} logged out</h1>
+                <p style="color:#94a3b8; font-size:1.2rem; margin-top:20px;">Returning to landing page...</p>
+                <script>
+                    setTimeout(function() {{
+                        window.location.href = "{frontend_url}";
+                    }}, 2500);
+                </script>
+            </div>
+        </div>
+    ''')
 
 urlpatterns = [
     path('admin/login/', admin_login_denied),
