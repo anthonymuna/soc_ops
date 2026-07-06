@@ -10,7 +10,7 @@ es = Elasticsearch(ES_HOST)
 @tool
 def query_alerts(src_ip: str = None, agent_name: str = None, severity: str = None, mitre_id: str = None, event_type: str = None, minutes: int = 129600) -> str:
     """
-    Query the Elasticsearch syndicate4-ml-alerts index for recent alerts.
+    Query the Elasticsearch ngao-ml-alerts index for recent alerts.
     Accepts: src_ip (optional), agent_name (optional), severity (optional), mitre_id (optional), event_type (optional), minutes (int, default 129600).
     Returns list of alerts with fields: event_type, ml_severity, ml_rf_class, src_ip, dst_ip, agent_name, ml_detected_at, ml_explanation.
     """
@@ -53,7 +53,7 @@ def query_alerts(src_ip: str = None, agent_name: str = None, severity: str = Non
     }
     
     try:
-        resp = es.search(index="syndicate4-ml-alerts", body=query)
+        resp = es.search(index="ngao-ml-alerts", body=query)
         hits = resp.get("hits", {}).get("hits", [])
         
         alerts = []

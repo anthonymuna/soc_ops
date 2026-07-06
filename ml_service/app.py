@@ -34,8 +34,8 @@ logger = logging.getLogger("app")
 ES_HOST        = os.getenv("ES_HOST", "http://elasticsearch:9200")
 TRAIN_INTERVAL = int(os.getenv("TRAIN_INTERVAL_SECONDS", "300"))
 SCAN_INTERVAL  = int(os.getenv("SCAN_INTERVAL_SECONDS", "15"))
-LOG_INDEX_PATTERN = "syndicate4-logs-*"
-ALERT_INDEX    = "syndicate4-ml-alerts"
+LOG_INDEX_PATTERN = os.getenv("ES_LOG_INDEX",   "ngao-logs-*")
+ALERT_INDEX       = os.getenv("ES_ALERT_INDEX", "ngao-ml-alerts")
 
 KAFKA_BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
 KAFKA_ENABLED = os.getenv("KAFKA_ENABLED", "true").lower() == "true"
@@ -47,7 +47,7 @@ _active_tokens: dict[str, datetime] = {}
 TOKEN_TTL_HOURS = 8
 
 NOTIFY_WEBHOOK_URL = os.getenv("NOTIFY_WEBHOOK_URL", "")
-FEEDBACK_INDEX = "syndicate4-feedback"
+FEEDBACK_INDEX = os.getenv("ES_FEEDBACK_INDEX", "ngao-feedback")
 
 WHITELISTED_IPS = [ip.strip() for ip in os.getenv("WHITELISTED_IPS", "").split(",") if ip.strip()]
 
@@ -123,7 +123,7 @@ def _write_alerts(alerts: list[dict]):
 
 def _write_logs(logs: list[dict]):
     today = datetime.now(timezone.utc).strftime("%Y.%m.%d")
-    index_name = f"syndicate4-logs-{today}"
+    index_name = f"ngao-logs-{today}"
     for log in logs:
         try:
             es.index(index=index_name, document=log)
@@ -289,7 +289,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Syndicate4 ML Anomaly Detector", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="NGAO SOC ML Detection Engine", version="2.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -340,8 +340,8 @@ def get_stats(connector: str = None, _token: str = Depends(_verify_token)):
         if connector:
             query = {"query": {"term": {"connector.keyword": connector}}}
             
-        es_logs_count = es.count(index="syndicate4-logs-*", body=query)["count"]
-        es_alerts_count = es.count(index="syndicate4-ml-alerts", body=query)["count"]
+        es_logs_count = es.count(index=LOG_INDEX_PATTERN, body=query)["count"]
+        es_alerts_count = es.count(index=ALERT_INDEX, body=query)["count"]
         
         return {
             **stats, 
@@ -488,7 +488,7 @@ def recent_logs(limit: int = 100, minutes: int = 10, _token: str = Depends(_veri
 def get_report(hours: int = 24, _token: str = Depends(_verify_token)):
     try:
         pdf_bytes = report_gen.build_report(es, hours=hours)
-        filename = f"syndicate4_report_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M')}.pdf"
+        filename = f"ngao_soc_report_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M')}.pdf"
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",

@@ -22,14 +22,14 @@ Build a working defensive cyber AI prototype that:
 | IP | `<server-ip>` |
 | OS | Ubuntu 22.04 LTS |
 | User | `ubuntu` |
-| Key | `keys/syndicate4.pem` (in project root, chmod 600) |
+| Key | `AI_lab.pem` (in project root, chmod 600) |
 | Docker | v29.1.3 |
 | docker compose | v2.24.6 (plugin at `/usr/libexec/docker/cli-plugins/docker-compose`) |
-| Remote deploy dir | `/opt/syndicate4/` |
+| Remote deploy dir | `/opt/ngao_soc/` |
 
 SSH command:
 ```bash
-ssh -i keys/syndicate4.pem -o StrictHostKeyChecking=no ubuntu@<server-ip>
+ssh -i AI_lab.pem -o StrictHostKeyChecking=no ubuntu@<server-ip>
 ```
 
 **IMPORTANT:** `docker-compose` (v1) has a `KeyError: 'ContainerConfig'` bug with Docker 29. Always use `docker compose` (v2 plugin). All scripts already updated.
@@ -39,8 +39,8 @@ ssh -i keys/syndicate4.pem -o StrictHostKeyChecking=no ubuntu@<server-ip>
 ## Project Structure
 
 ```
-syndicate4/
-├── keys/syndicate4.pem          # SSH key (gitignored)
+ngao_soc/
+├── AI_lab.pem          # SSH key (gitignored)
 ├── docker-compose.yml           # All 7 services
 ├── deploy.sh                    # Local deploy helper (--check, --status, --logs, --attach, --tunnel)
 └── server_setup.sh              # Server-side persistent setup (runs in tmux via nohup)
@@ -90,12 +90,12 @@ Simulator (Python, fake normal + attack traffic)      ──┼──► Logstas
 Filebeat (ships host /var/log/auth.log, auditd)       ──┘         │
                                                                     ▼
                                                          Elasticsearch :9200
-                                                         (index: syndicate4-logs-YYYY.MM.dd)
+                                                         (index: ngao-logs-YYYY.MM.dd)
                                                                     │
                                                          ML Service :8000 (FastAPI)
                                                          - scans every 15s
                                                          - retrains every 5min
-                                                         - writes to syndicate4-ml-alerts
+                                                         - writes to ngao-ml-alerts
                                                                     │
                                             ┌───────────────────────┤
                                             ▼                       ▼
@@ -109,14 +109,14 @@ Filebeat (ships host /var/log/auth.log, auditd)       ──┘         │
 
 | Container | Port | Purpose |
 |---|---|---|
-| `syndicate4-es` | 9200 | Elasticsearch (log + alert storage) |
-| `syndicate4-logstash` | 5000/udp, 5044 | Log ingestion |
-| `syndicate4-kibana` | 5601 | Kibana (raw data exploration) |
-| `syndicate4-ml` | 8000 | ML API (anomaly detection + alerts) |
-| `syndicate4-simulator` | — | Generates fake network logs |
-| `syndicate4-atomic` | — | Runs real Atomic Red Team TTPs |
-| `syndicate4-filebeat` | — | Ships host OS logs |
-| `syndicate4-frontend` | 3000 | React SOC dashboard |
+| `ngao-es` | 9200 | Elasticsearch (log + alert storage) |
+| `ngao-logstash` | 5000/udp, 5044 | Log ingestion |
+| `ngao-kibana` | 5601 | Kibana (raw data exploration) |
+| `ngao-ml` | 8000 | ML API (anomaly detection + alerts) |
+| `ngao-simulator` | — | Generates fake network logs |
+| `ngao-atomic` | — | Runs real Atomic Red Team TTPs |
+| `ngao-filebeat` | — | Ships host OS logs |
+| `ngao-frontend` | 3000 | React SOC dashboard |
 
 All ports bind to host `127.0.0.1` — accessible securely via SSH tunnel (`./deploy.sh --tunnel`).
 
@@ -208,7 +208,7 @@ Simulator also generates: T1046 port scan, T1110 brute force, T1021.002 lateral 
 ### TODO for next agent
 1. **Verify all 8 containers are running:**
    ```bash
-   ssh -i keys/syndicate4.pem ubuntu@<server-ip> 'sudo docker ps'
+   ssh -i AI_lab.pem ubuntu@<server-ip> 'sudo docker ps'
    ```
 
 2. **Trigger model training (NSL-KDD download + RF train):**
@@ -223,14 +223,14 @@ Simulator also generates: T1046 port scan, T1110 brute force, T1021.002 lateral 
 4. **Verify Kibana loads:** `http://localhost:5601` (via tunnel)
 
 5. **Create Kibana dashboard** (manual or via saved objects API):
-   - Data view: `syndicate4-logs-*` (timeField: `@timestamp`)
-   - Data view: `syndicate4-ml-alerts` (timeField: `ml_detected_at`)
+   - Data view: `ngao-logs-*` (timeField: `@timestamp`)
+   - Data view: `ngao-ml-alerts` (timeField: `ml_detected_at`)
    - Suggested visualizations: log volume over time, top event_type pie, top src_ip, alert severity bar
 
 6. **If containers failed to build**, re-run:
    ```bash
-   ssh -i keys/syndicate4.pem ubuntu@<server-ip>
-   cd /opt/syndicate4
+   ssh -i AI_lab.pem ubuntu@<server-ip>
+   cd /opt/ngao_soc
    sudo docker compose up --build -d
    ```
 
@@ -242,7 +242,7 @@ Simulator also generates: T1046 port scan, T1110 brute force, T1021.002 lateral 
 
 ## Key Files Modified From Original
 
-All files are at `/opt/syndicate4/` on server and `syndicate4/` locally.
+All files are at `/opt/ngao_soc/` on server and `ngao_soc/` locally.
 
 **Critical known issues fixed:**
 - `docker-compose` v1 → use `docker compose` (v2) — ContainerConfig bug

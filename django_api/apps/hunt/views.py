@@ -69,13 +69,13 @@ class WorkbenchView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        index = request.data.get("index", "syndicate4-ml-alerts")
+        index = request.data.get("index", "ngao-ml-alerts")
         query_body = request.data.get("query", {})
         time_range = request.data.get("time_range", "24h")
         size = min(int(request.data.get("size", 200)), 1000)
 
         # Restrict indices allowed for safety
-        if index not in ["syndicate4-ml-alerts", "syndicate4-logs-*"]:
+        if index not in ["ngao-ml-alerts", "ngao-logs-*"]:
             raise ValidationError({"index": "Invalid or restricted index selector."})
 
         # Inject timeframe filter
@@ -233,7 +233,7 @@ class RunHypothesisView(APIView):
 
             start_time = time.time()
             try:
-                r = es.search(index="syndicate4-ml-alerts", body=query_body)
+                r = es.search(index="ngao-ml-alerts", body=query_body)
                 hits = [h["_source"] for h in r["hits"]["hits"]]
                 for idx, h in enumerate(r["hits"]["hits"]):
                     hits[idx]["_id"] = h["_id"]
@@ -250,7 +250,7 @@ class RunHypothesisView(APIView):
                     "hits": hits,
                     "total": hit_count,
                     "took_ms": int((time.time() - start_time) * 1000),
-                    "index": "syndicate4-ml-alerts"
+                    "index": "ngao-ml-alerts"
                 })
             except Exception as e:
                 return Response({"error": f"Elasticsearch execution failed: {str(e)}"}, status=400)
@@ -379,7 +379,7 @@ class AIHuntView(APIView):
             "You are a threat hunting expert for NGAO SOC, a Security Operations Center "
             "monitoring networks across East Africa (Kenya, Uganda, Tanzania, Rwanda).\n\n"
             "The analyst has described a hunt they want to perform. Generate:\n"
-            "1. An Elasticsearch query (ES DSL) for index \"syndicate4-ml-alerts\"\n"
+            "1. An Elasticsearch query (ES DSL) for index \"ngao-ml-alerts\"\n"
             "2. Human-readable hunt steps\n"
             "3. MITRE ATT&CK techniques to focus on\n"
             "4. Suggested follow-up actions\n\n"

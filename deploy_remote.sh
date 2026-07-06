@@ -2,7 +2,7 @@
 set -e
 
 # Target directory on the server
-TARGET='/opt/syndicate4'
+TARGET='/opt/ngao_soc'
 
 echo "--- 📦 Unpacking new code into $TARGET ---"
 sudo mkdir -p "$TARGET"

@@ -97,7 +97,7 @@ def chat(body: ChatRequest, token: dict = Depends(verify_token)):
 def get_triage(token: dict = Depends(verify_token)):
     try:
         resp = es.search(
-            index="syndicate4-triage",
+            index="ngao-triage",
             body={
                 "query": {"match_all": {}},
                 "size": 50,

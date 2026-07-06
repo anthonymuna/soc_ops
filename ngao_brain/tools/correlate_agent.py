@@ -33,7 +33,7 @@ def correlate_agent_history(agent_name: str) -> str:
     }
     
     try:
-        resp = es.search(index="syndicate4-ml-alerts", body=query)
+        resp = es.search(index="ngao-ml-alerts", body=query)
         hits = resp.get("hits", {}).get("hits", [])
         
         total_events = len(hits)

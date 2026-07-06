@@ -1,7 +1,7 @@
 import os
 import django
 
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'syndicate4.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'ngao_api.settings')
 django.setup()
 
 from apps.auth_app.models import SOCUser

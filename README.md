@@ -36,9 +36,9 @@ Defensive SOC system that detects network intrusions using machine learning, sim
 ┌─────────────────────────────────────────────────────────────┐
 │                    ELASTICSEARCH                             │
 │                                                              │
-│  syndicate4-logs-YYYY.MM.dd   ← all network events          │
-│  syndicate4-ml-alerts         ← ML-flagged anomalies         │
-│  syndicate4-alerts-*          ← Logstash-flagged suspicious  │
+│  ngao-logs-YYYY.MM.dd   ← all network events          │
+│  ngao-ml-alerts         ← ML-flagged anomalies         │
+│  ngao-alerts-*          ← Logstash-flagged suspicious  │
 └────────────────────┬────────────────────────────────────────┘
                      │
                      ▼
@@ -100,13 +100,13 @@ Defensive SOC system that detects network intrusions using machine learning, sim
 
 | Container | Port | Role |
 |---|---|---|
-| `syndicate4-es` | 9200 | Elasticsearch — stores all logs and alerts |
-| `syndicate4-logstash` | 5000/udp, 5044 | Ingests and enriches logs |
-| `syndicate4-kibana` | 5601 | Raw data exploration (analysts) |
-| `syndicate4-ml` | 8000 | AI detection engine + REST API |
-| `syndicate4-simulator` | — | Continuous network traffic generator |
-| `syndicate4-filebeat` | — | Ships host OS logs |
-| `syndicate4-frontend` | 3000 | React SOC dashboard (end users) |
+| `ngao-es` | 9200 | Elasticsearch — stores all logs and alerts |
+| `ngao-logstash` | 5000/udp, 5044 | Ingests and enriches logs |
+| `ngao-kibana` | 5601 | Raw data exploration (analysts) |
+| `ngao-ml` | 8000 | AI detection engine + REST API |
+| `ngao-simulator` | — | Continuous network traffic generator |
+| `ngao-filebeat` | — | Ships host OS logs |
+| `ngao-frontend` | 3000 | React SOC dashboard (end users) |
 
 ---
 
@@ -148,7 +148,7 @@ Base URL: `http://<server-ip>:8000`
 
 ```bash
 # Clone and enter project
-cd syndicate4/
+cd ngao_soc/
 
 # Deploy to server (first time)
 ./deploy.sh
@@ -166,22 +166,22 @@ curl -X POST http://<server-ip>:8000/train
 curl http://<server-ip>:8000/alerts?limit=10 | python3 -m json.tool
 
 # SSH to server
-ssh -i keys/syndicate4.pem ubuntu@<server-ip>
+ssh -i AI_lab.pem ubuntu@<server-ip>
 
 # On server — restart all containers
-cd /opt/syndicate4 && sudo docker compose up -d
+cd /opt/ngao_soc && sudo docker compose up -d
 ```
 
 ---
 
 ## Auto-Restart on Reboot
 
-systemd service `syndicate4.service` is enabled on the server. On every reboot, all containers start automatically via `docker compose up -d`.
+systemd service `ngao_soc.service` is enabled on the server. On every reboot, all containers start automatically via `docker compose up -d`.
 
 ```bash
 # Check service status
-sudo systemctl status syndicate4
+sudo systemctl status ngao_soc
 
 # Manual restart
-sudo systemctl restart syndicate4
+sudo systemctl restart ngao_soc
 ```

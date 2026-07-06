@@ -14,7 +14,7 @@ def generate_totp_secret():
     """Generates a random base32 secret for Google Authenticator."""
     return pyotp.random_base32()
 
-def get_totp_uri(secret, name, issuer_name="Syndicate4 SOC"):
+def get_totp_uri(secret, name, issuer_name="NGAO SOC SOC"):
     """Gets the provisioning URI for Google Authenticator."""
     return pyotp.totp.TOTP(secret).provisioning_uri(name=name, issuer_name=issuer_name)
 

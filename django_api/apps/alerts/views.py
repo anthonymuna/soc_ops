@@ -26,7 +26,7 @@ class AlertsListView(APIView):
 
         try:
             resp = es.search(
-                index="syndicate4-ml-alerts",
+                index=settings.ES_ALERT_INDEX,
                 body={
                     "query": {"bool": {"must": must_clauses}},
                     "size": limit,
@@ -54,7 +54,7 @@ class RawLogsListView(APIView):
 
         try:
             resp = es.search(
-                index="syndicate4-logs-*",
+                index=settings.ES_LOG_INDEX,
                 body={
                     "query": {"bool": {"must": must_clauses}},
                     "size": limit,
@@ -71,9 +71,9 @@ class RawLogsListView(APIView):
 class AlertDetailView(APIView):
     def get(self, request, pk):
         try:
-            resp = es.search(index="syndicate4-ml-alerts", body={"query": {"match": {"_id": pk}}})
+            resp = es.search(index=settings.ES_ALERT_INDEX, body={"query": {"match": {"_id": pk}}})
             if not resp["hits"]["hits"]:
-                resp = es.search(index="syndicate4-ml-alerts", body={"query": {"term": {"id": pk}}})
+                resp = es.search(index=settings.ES_ALERT_INDEX, body={"query": {"term": {"id": pk}}})
                 if not resp["hits"]["hits"]:
                     return Response({"detail": "Not found."}, status=404)
             return Response(resp["hits"]["hits"][0]["_source"])
@@ -204,7 +204,7 @@ class PredictiveAnalysisView(APIView):
         ]
         try:
             resp = es.search(
-                index="syndicate4-ml-alerts",
+                index=settings.ES_ALERT_INDEX,
                 body={
                     "query": {"bool": {"must": must_clauses}},
                     "size": limit,
@@ -239,13 +239,13 @@ class PredictiveAnalysisView(APIView):
             "T1046 (Net Scan), T1018 (Remote Sys), T1049 (Net Conns), T1057 (Proc Disc), T1082 (Sys Info), T1083 (File Disc), "
             "T1078 (Valid Accts), T1110 (Brute Force), T1110.001 (Pwd Guess), T1021 (Remote Svc), T1041 (Exfil C2), "
             "T1071 (C2 Beacon), T1105 (Tool Transfer), T1059 (Cmd Exec), T1068 (Priv Esc), T1498 (Net DoS). "
-            "CRITICAL INSTRUCTION: You MUST structure your response into EXACTLY THREE distinct sections using markdown headers. Do NOT write a single short block of text.\n\n"
+            "CRITICAL INSTRUCTION: You MUST structure your response into EXACTLY THREE distinct sections using markdown headers. Under each header, write a full, comprehensive paragraph of at least 4-5 sentences. Do NOT write a single short block of text. Do NOT use bullet points or lists.\n\n"
             "### 1. Current Threat Landscape\n"
-            "(Write a detailed paragraph of at least 4-5 sentences explaining how the current anomalies map to the MITRE framework.)\n\n"
+            "(Write a detailed paragraph of at least 4-5 sentences explaining how the current anomalies map to the MITRE framework. No bullet points.)\n\n"
             "### 2. Logical Progression Vector\n"
-            "(Write a detailed paragraph of at least 4-5 sentences theoretically demonstrating how an attacker would leverage these initial access indicators to escalate privileges or exploit the system.)\n\n"
+            "(Write a detailed paragraph of at least 4-5 sentences theoretically demonstrating how an attacker would leverage these initial access indicators to escalate privileges or exploit the system. No bullet points.)\n\n"
             "### 3. Predicted Target Techniques\n"
-            "(Write a detailed paragraph of at least 4-5 sentences explicitly predicting the NEXT likely MITRE techniques the attacker will attempt from the provided list, and explaining how they might disrupt services.)"
+            "(Write a detailed paragraph of at least 4-5 sentences explicitly predicting the NEXT likely MITRE techniques the attacker will attempt from the provided list, and explaining how they might disrupt services. No bullet points.)"
         )
 
         payload = {

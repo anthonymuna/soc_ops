@@ -52,7 +52,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-ROOT_URLCONF = 'syndicate4.urls'
+ROOT_URLCONF = 'ngao_api.urls'
 
 TEMPLATES = [
     {
@@ -70,11 +70,11 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = 'syndicate4.wsgi.application'
+WSGI_APPLICATION = 'ngao_api.wsgi.application'
 
 DATABASES = {
     'default': dj_database_url.config(
-        default=os.getenv('DATABASE_URL', 'postgres://syndicate4:changeme@postgres:5432/syndicate4'),
+        default=os.getenv('DATABASE_URL', 'postgres://ngao_soc:changeme@postgres:5432/ngao_soc'),
         conn_max_age=600
     )
 }
@@ -134,11 +134,18 @@ EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@socops.local')
+ES_INDEX_PREFIX = os.getenv("ES_INDEX_PREFIX", "ngao")
+ES_ALERT_INDEX   = f"{ES_INDEX_PREFIX}-ml-alerts"
+ES_LOG_INDEX     = f"{ES_INDEX_PREFIX}-logs-*"
+ES_BLOCK_INDEX   = f"{ES_INDEX_PREFIX}-blocks"
+ES_FEEDBACK_INDEX = f"{ES_INDEX_PREFIX}-feedback"
+ES_TRIAGE_INDEX  = f"{ES_INDEX_PREFIX}-triage"
+
 JAZZMIN_SETTINGS = {
-    "site_title": "SOC Ops Admin",
-    "site_header": "SOC Ops",
-    "site_brand": "SOC Ops Platform",
-    "welcome_sign": "Welcome to the SOC Ops Admin",
+    "site_title": "NGAO SOC Admin",
+    "site_header": "NGAO SOC",
+    "site_brand": "NGAO SOC Platform",
+    "welcome_sign": "Welcome to NGAO SOC Administration",
     "search_model": ["auth.User", "auth_app.SOCUser"],
     "show_ui_builder": False,
 }

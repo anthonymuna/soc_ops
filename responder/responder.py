@@ -1,6 +1,6 @@
 """
-Syndicate4 Auto-Responder.
-Polls syndicate4-ml-alerts, auto-blocks high-severity src_ips via pfSense API.
+NGAO SOC Auto-Responder.
+Polls ngao-ml-alerts index, auto-blocks high-severity src_ips via pfSense API.
 DRY_RUN=true logs would-be blocks without calling pfSense — default for POC.
 """
 
@@ -31,15 +31,15 @@ logger = logging.getLogger("responder")
 ES_HOST          = os.getenv("ES_HOST", "http://elasticsearch:9200")
 PFSENSE_URL      = os.getenv("PFSENSE_URL", "")
 PFSENSE_API_KEY  = os.getenv("PFSENSE_API_KEY", "")
-ALIAS_NAME       = os.getenv("PFSENSE_ALIAS", "syndicate4_blocklist")
+ALIAS_NAME       = os.getenv("PFSENSE_ALIAS", "ngao_soc_blocklist")
 BLOCK_SEVERITIES = set(os.getenv("BLOCK_SEVERITIES", "critical,high").split(","))
 POLL_INTERVAL    = int(os.getenv("POLL_INTERVAL", "10"))
 DRY_RUN          = os.getenv("DRY_RUN", "true").lower() == "true"
 QWEN_API_URL     = os.getenv("QWEN_API_URL", "https://localhost/v1").rstrip('/')
 QWEN_API_KEY     = os.getenv("QWEN_API_KEY", "")
 
-ALERT_INDEX = "syndicate4-ml-alerts"
-BLOCK_INDEX = "syndicate4-blocks"
+ALERT_INDEX = os.getenv("ES_ALERT_INDEX", "ngao-ml-alerts")
+BLOCK_INDEX = os.getenv("ES_BLOCK_INDEX", "ngao-blocks")
 
 # Private ranges + any custom CIDRs from NEVER_BLOCK env (comma-separated)
 _NEVER_BLOCK_NETS: list[ipaddress.IPv4Network] = [
@@ -233,7 +233,7 @@ def _process_alerts() -> None:
         rf_class = alert.get("ml_rf_class", "unknown")
         rf_conf = float(alert.get("ml_rf_confidence") or 0)
         ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
-        reason = f"syndicate4:{severity}:{rf_class}:{rf_conf:.0%}:{ts}"
+        reason = f"ngao_soc:{severity}:{rf_class}:{rf_conf:.0%}:{ts}"
 
         if not _qwen_should_block(alert):
             logger.info(f"Qwen vetoed block action for {ip}")
@@ -263,7 +263,7 @@ def _poll_loop() -> None:
         time.sleep(POLL_INTERVAL)
 
 
-app = FastAPI(title="Syndicate4 Auto-Responder", version="1.0.0")
+app = FastAPI(title="NGAO SOC Auto-Responder", version="2.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

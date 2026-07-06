@@ -3,6 +3,7 @@
 from datetime import datetime, timezone, timedelta
 from fpdf import FPDF
 from elasticsearch import Elasticsearch
+import os
 
 # ── colours ────────────────────────────────────────────────────────────────────
 # ── colours (Professional Light Mode) ──────────────────────────────────────────
@@ -120,14 +121,14 @@ def build_report(es_client: Elasticsearch, hours: int = 24) -> bytes:
 
     # Total logs
     try:
-        total_logs = es_client.count(index="syndicate4-logs-*")["count"]
+        total_logs = es_client.count(index=os.getenv("ES_LOG_INDEX", "ngao-logs-*"))["count"]
     except Exception:
         total_logs = 0
 
     # Alerts by severity, mitre, class, ip
     try:
         sev_agg = es_client.search(
-            index="syndicate4-ml-alerts",
+            index=os.getenv("ES_ALERT_INDEX", "ngao-ml-alerts"),
             body={
                 "query": {"range": {"ml_detected_at": {"gte": since}}},
                 "size": 0,

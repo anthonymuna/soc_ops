@@ -1,1 +1,2 @@
-sudo docker exec -i syndicate4-postgres psql -U syndicate4 -d syndicate4 -c "SELECT email, totp_secret FROM auth_app_socuser;"
+sudo docker exec -i ngao_soc-postgres psql -U ngao_soc -d ngao_soc -c "SELECT email, totp_secret FROM auth_app_socuser;"
+

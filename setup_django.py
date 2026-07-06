@@ -31,7 +31,7 @@ CMD ["./entrypoint.sh"]
 set -e
 
 echo "Waiting for postgres..."
-while ! pg_isready -U "${POSTGRES_USER:-syndicate4}" -h "postgres" -p "5432" > /dev/null 2>&1; do
+while ! pg_isready -U "${POSTGRES_USER:-ngao_soc}" -h "postgres" -p "5432" > /dev/null 2>&1; do
   sleep 2
 done
 
@@ -50,7 +50,7 @@ if [ "$DJANGO_SUPERUSER_USERNAME" ] && [ "$DJANGO_SUPERUSER_PASSWORD" ]; then
 fi
 
 echo "Starting Gunicorn..."
-exec gunicorn syndicate4.wsgi:application --bind 0.0.0.0:8080 --workers 4
+exec gunicorn ngao_api.wsgi:application --bind 0.0.0.0:8080 --workers 4
 """,
 
     "manage.py": """#!/usr/bin/env python
@@ -58,7 +58,7 @@ import os
 import sys
 
 def main():
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'syndicate4.settings')
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'ngao_api.settings')
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
@@ -73,19 +73,19 @@ if __name__ == '__main__':
     main()
 """,
 
-    "syndicate4/__init__.py": "",
-    "syndicate4/asgi.py": """import os
+    "ngao_soc/__init__.py": "",
+    "ngao_soc/asgi.py": """import os
 from django.core.asgi import get_asgi_application
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'syndicate4.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'ngao_api.settings')
 application = get_asgi_application()
 """,
-    "syndicate4/wsgi.py": """import os
+    "ngao_soc/wsgi.py": """import os
 from django.core.wsgi import get_wsgi_application
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'syndicate4.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'ngao_api.settings')
 application = get_wsgi_application()
 """,
 
-    "syndicate4/settings.py": """import os
+    "ngao_soc/settings.py": """import os
 from pathlib import Path
 from datetime import timedelta
 import dj_database_url
@@ -124,7 +124,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-ROOT_URLCONF = 'syndicate4.urls'
+ROOT_URLCONF = 'ngao_api.urls'
 
 TEMPLATES = [
     {
@@ -142,11 +142,11 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = 'syndicate4.wsgi.application'
+WSGI_APPLICATION = 'ngao_api.wsgi.application'
 
 DATABASES = {
     'default': dj_database_url.config(
-        default=os.getenv('DATABASE_URL', 'postgres://syndicate4:changeme@postgres:5432/syndicate4'),
+        default=os.getenv('DATABASE_URL', 'postgres://ngao_soc:changeme@postgres:5432/ngao_soc'),
         conn_max_age=600
     )
 }
@@ -184,7 +184,7 @@ ML_SERVICE_URL = os.getenv("ML_SERVICE_URL", "http://ml_service:8000")
 ES_HOST = os.getenv("ES_HOST", "http://elasticsearch:9200")
 """,
 
-    "syndicate4/urls.py": """from django.contrib import admin
+    "ngao_soc/urls.py": """from django.contrib import admin
 from django.urls import path, include
 
 urlpatterns = [
@@ -290,7 +290,7 @@ class AlertsListView(APIView):
         since = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
         try:
             resp = es.search(
-                index="syndicate4-ml-alerts",
+                index="ngao-ml-alerts",
                 body={
                     "query": {"range": {"ml_detected_at": {"gte": since}}},
                     "size": limit,
@@ -307,9 +307,9 @@ class AlertsListView(APIView):
 class AlertDetailView(APIView):
     def get(self, request, pk):
         try:
-            resp = es.search(index="syndicate4-ml-alerts", body={"query": {"match": {"_id": pk}}})
+            resp = es.search(index="ngao-ml-alerts", body={"query": {"match": {"_id": pk}}})
             if not resp["hits"]["hits"]:
-                resp = es.search(index="syndicate4-ml-alerts", body={"query": {"term": {"id": pk}}})
+                resp = es.search(index="ngao-ml-alerts", body={"query": {"term": {"id": pk}}})
                 if not resp["hits"]["hits"]:
                     return Response({"detail": "Not found."}, status=404)
             return Response(resp["hits"]["hits"][0]["_source"])

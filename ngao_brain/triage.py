@@ -132,7 +132,7 @@ def start_triage_consumer():
                     }
                     
                     try:
-                        es.index(index="syndicate4-triage", id=triage_id, body=triage_record)
+                        es.index(index="ngao-triage", id=triage_id, body=triage_record)
                         logger.info(f"Triage record saved to Elasticsearch for {triage_id}")
                     except Exception as es_err:
                         logger.error(f"Failed to save triage record to ES: {es_err}")

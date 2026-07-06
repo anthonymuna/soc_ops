@@ -276,7 +276,7 @@ export default function Settings({ onUnauth }) {
                 <div className="grid grid-cols-2 gap-y-4 gap-x-8 text-sm">
                   <div>
                     <span className="text-slate-500 font-mono text-xs block mb-1">Platform Version</span>
-                    <span className="font-bold text-slate-200">v1.2.4 (Syndicate4)</span>
+                    <span className="font-bold text-slate-200">v1.2.4 (NGAO SOC)</span>
                   </div>
                   <div>
                     <span className="text-slate-500 font-mono text-xs block mb-1">Environment</span>

@@ -6,7 +6,7 @@ import psycopg2
 import requests
 from langchain.tools import tool
 
-DATABASE_URL = os.getenv("DATABASE_URL", "postgres://syndicate4:changeme@postgres:5432/syndicate4")
+DATABASE_URL = os.getenv("DATABASE_URL", "postgres://ngao_soc:changeme@postgres:5432/ngao_soc")
 RESPONDER_URL = os.getenv("RESPONDER_URL", "http://responder:8001")
 
 @tool

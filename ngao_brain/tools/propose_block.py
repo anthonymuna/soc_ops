@@ -5,7 +5,7 @@ import urllib.parse as urlparse
 import psycopg2
 from langchain.tools import tool
 
-DATABASE_URL = os.getenv("DATABASE_URL", "postgres://syndicate4:changeme@postgres:5432/syndicate4")
+DATABASE_URL = os.getenv("DATABASE_URL", "postgres://ngao_soc:changeme@postgres:5432/ngao_soc")
 
 @tool
 def propose_block(

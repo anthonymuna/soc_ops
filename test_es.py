@@ -2,7 +2,7 @@ import json
 import urllib.request
 
 try:
-    req = urllib.request.Request("http://localhost:9200/syndicate4-ml-alerts/_search?size=5")
+    req = urllib.request.Request("http://localhost:9200/ngao-ml-alerts/_search?size=5")
     with urllib.request.urlopen(req) as response:
         print("ES 9200:")
         print(json.dumps(json.loads(response.read().decode()), indent=2))

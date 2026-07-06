@@ -1,4 +1,4 @@
-# Syndicate4 Firewall — NFT Blocker
+# NGAO SOC Firewall — NFT Blocker
 
 **Approach:** Host-based nftables firewall via a lightweight FastAPI service.
 Replaces pfSense/KVM. Responder container calls the blocker API to auto-block threat IPs.
@@ -28,13 +28,13 @@ NFT Blocker → runs on host  → nft add element → kernel drops packets
 
 ```bash
 # SSH into server
-ssh -i keys/syndicate4.pem ubuntu@<server-ip>
+ssh -i AI_lab.pem ubuntu@<server-ip>
 
 # Service status
 sudo systemctl status nft-blocker
 
 # View blocked IPs (kernel)
-sudo nft list set inet filter syndicate4_blocklist
+sudo nft list set inet filter ngao_soc_blocklist
 
 # View blocked IPs (API)
 curl -s http://localhost:8080/api/v1/firewall/alias \
@@ -44,13 +44,13 @@ curl -s http://localhost:8080/api/v1/firewall/alias \
 curl -s -X POST http://localhost:8080/api/v1/firewall/alias/entry \
   -H "Authorization: $PFSENSE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"name":"syndicate4_blocklist","address":"1.2.3.4","detail":"manual"}'
+  -d '{"name":"ngao_soc_blocklist","address":"1.2.3.4","detail":"manual"}'
 
 # Manual unblock
 curl -s -X DELETE http://localhost:8080/api/v1/firewall/alias/entry \
   -H "Authorization: $PFSENSE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"name":"syndicate4_blocklist","address":"1.2.3.4","detail":""}'
+  -d '{"name":"ngao_soc_blocklist","address":"1.2.3.4","detail":""}'
 
 # Restart service
 sudo systemctl restart nft-blocker
@@ -79,7 +79,7 @@ NEVER_BLOCK=10.104.4.0/24
 sudo nft list ruleset
 
 # Flush blocklist (emergency — unblocks all IPs)
-sudo nft flush set inet filter syndicate4_blocklist
+sudo nft flush set inet filter ngao_soc_blocklist
 ```
 
 ---

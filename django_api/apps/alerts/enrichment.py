@@ -128,7 +128,7 @@ def get_internal_history(ip: str) -> dict:
     from elasticsearch import Elasticsearch
     es = Elasticsearch(os.environ.get("ES_HOST", "http://elasticsearch:9200"))
     try:
-        r = es.search(index="syndicate4-ml-alerts", body={
+        r = es.search(index="ngao-ml-alerts", body={
             "query": {"term": {"src_ip": ip}},
             "size": 0,
             "aggs": {
@@ -268,7 +268,7 @@ def _discover_new_ips():
     
     es = Elasticsearch(os.environ.get("ES_HOST", "http://elasticsearch:9200"))
     try:
-        r = es.search(index="syndicate4-ml-alerts", body={
+        r = es.search(index="ngao-ml-alerts", body={
             "query": {"range": {"ml_detected_at": {"gte": "now-90d"}}},
             "size": 0,
             "aggs": {"unique_ips": {"terms": {"field": "src_ip", "size": 200}}}

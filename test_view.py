@@ -1,5 +1,5 @@
 import os, django
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'syndicate4.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'ngao_api.settings')
 django.setup()
 from django.test import RequestFactory
 from apps.alerts.views import MLProxyView

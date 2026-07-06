@@ -11,7 +11,7 @@ const ThreatHunting = ({ onUnauth }) => {
   const [activeTab, setActiveTab] = useState('workbench'); // workbench | hypotheses | baselines | campaigns | ai_assistant
   
   // Workbench States
-  const [index, setIndex] = useState('syndicate4-ml-alerts');
+  const [index, setIndex] = useState('ngao-ml-alerts');
   const [queryMode, setQueryMode] = useState('visual'); // visual | dsl
   const [visualFilters, setVisualFilters] = useState({
     event_type: '',
@@ -563,8 +563,8 @@ const ThreatHunting = ({ onUnauth }) => {
                       onChange={e => setIndex(e.target.value)}
                       className="w-full bg-[#121b28] border border-[#1e2d3d] rounded-md px-3 py-2 text-xs focus:outline-none focus:border-cyan-500/50 text-slate-200"
                     >
-                      <option value="syndicate4-ml-alerts">syndicate4-ml-alerts (ML Alerts)</option>
-                      <option value="syndicate4-logs-*">syndicate4-logs-* (Raw Wazuh logs)</option>
+                      <option value="ngao-ml-alerts">ngao-ml-alerts (ML Alerts)</option>
+                      <option value="ngao-logs-*">ngao-logs-* (Raw Wazuh logs)</option>
                     </select>
                   </div>
 

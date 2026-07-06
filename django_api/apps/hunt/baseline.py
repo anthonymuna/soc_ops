@@ -20,7 +20,7 @@ def compute_baseline(agent_name: str, es: Elasticsearch) -> dict:
     """
     thirty_days_ago = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
 
-    r = es.search(index="syndicate4-ml-alerts", body={
+    r = es.search(index="ngao-ml-alerts", body={
         "query": {
             "bool": {
                 "must": [
@@ -94,7 +94,7 @@ def detect_deviations(agent_name: str, baseline, es: Elasticsearch):
 
     one_hour_ago = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
 
-    r = es.search(index="syndicate4-ml-alerts", body={
+    r = es.search(index="ngao-ml-alerts", body={
         "query": {
             "bool": {
                 "must": [
@@ -238,7 +238,7 @@ def run_baseline_loop():
 def _update_all_baselines(es):
     """Discover all agents from ES and update their baselines."""
     from .models import AgentBaseline
-    r = es.search(index="syndicate4-ml-alerts", body={
+    r = es.search(index="ngao-ml-alerts", body={
         "size": 0,
         "aggs": {"agents": {"terms": {"field": "agent_name.keyword", "size": 100}}}
     })

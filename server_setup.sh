@@ -4,12 +4,12 @@
 
 set -uo pipefail
 
-SESSION="syndicate4"
-DEPLOY_DIR="/opt/syndicate4"
-LOG="/var/log/syndicate4-setup.log"
+SESSION="ngao_soc"
+DEPLOY_DIR="/opt/ngao_soc"
+LOG="/var/log/ngao_soc-setup.log"
 
 exec > >(tee -a "$LOG") 2>&1
-echo "=== Syndicate4 Setup Started: $(date) ==="
+echo "=== ngao_soc Setup Started: $(date) ==="
 
 # --- System deps ---
 export DEBIAN_FRONTEND=noninteractive
@@ -55,10 +55,10 @@ usermod -aG docker ubuntu 2>/dev/null || true
 # --- Pull & start all containers directly (no tmux send-keys) ---
 echo "Pulling Docker images (this takes a few minutes)..."
 cd "$DEPLOY_DIR"
-docker compose pull 2>&1 | tee /var/log/syndicate4-compose-pull.log
+docker compose pull 2>&1 | tee /var/log/ngao_soc-compose-pull.log
 
 echo "Building and starting containers..."
-docker compose up --build -d 2>&1 | tee /var/log/syndicate4-compose.log
+docker compose up --build -d 2>&1 | tee /var/log/ngao_soc-compose.log
 echo "docker compose up returned: $?"
 
 # --- Setup tmux monitoring windows for reconnect ---
@@ -92,9 +92,9 @@ for i in $(seq 1 40); do
 done
 
 # --- Create Elasticsearch index templates ---
-curl -sf -X PUT "http://localhost:9200/_index_template/syndicate4-logs" \
+curl -sf -X PUT "http://localhost:9200/_index_template/ngao-logs" \
   -H "Content-Type: application/json" -d '{
-    "index_patterns": ["syndicate4-logs-*"],
+    "index_patterns": ["ngao-logs-*"],
     "template": {
       "settings": {
         "number_of_shards": 1,
@@ -120,9 +120,9 @@ curl -sf -X PUT "http://localhost:9200/_index_template/syndicate4-logs" \
     }
   }' && echo "Log index template created"
 
-curl -sf -X PUT "http://localhost:9200/_index_template/syndicate4-alerts" \
+curl -sf -X PUT "http://localhost:9200/_index_template/ngao-alerts" \
   -H "Content-Type: application/json" -d '{
-    "index_patterns": ["syndicate4-ml-alerts", "syndicate4-alerts-*"],
+    "index_patterns": ["ngao-ml-alerts", "ngao-alerts-*"],
     "template": {
       "settings": {
         "number_of_shards": 1,
@@ -158,8 +158,8 @@ curl -sf -X POST "http://localhost:5601/api/data_views/data_view" \
   -H "kbn-xsrf: true" \
   -d '{
     "data_view": {
-      "title": "syndicate4-logs-*",
-      "name": "Syndicate4 Logs",
+      "title": "ngao-logs-*",
+      "name": "ngao_soc Logs",
       "timeFieldName": "@timestamp"
     }
   }' && echo "Kibana data view created"
@@ -169,8 +169,8 @@ curl -sf -X POST "http://localhost:5601/api/data_views/data_view" \
   -H "kbn-xsrf: true" \
   -d '{
     "data_view": {
-      "title": "syndicate4-ml-alerts",
-      "name": "Syndicate4 ML Alerts",
+      "title": "ngao-ml-alerts",
+      "name": "ngao_soc ML Alerts",
       "timeFieldName": "ml_detected_at"
     }
   }' && echo "Kibana alerts data view created"
@@ -182,16 +182,16 @@ chmod +x /etc/cron.daily/docker-log-truncate
 echo "Docker log truncation cron installed"
 
 # --- systemd service for auto-start on reboot ---
-cat > /etc/systemd/system/syndicate4.service << 'EOF'
+cat > /etc/systemd/system/ngao_soc.service << 'EOF'
 [Unit]
-Description=Syndicate4 SOC Stack
+Description=ngao_soc SOC Stack
 After=docker.service
 Requires=docker.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-WorkingDirectory=/opt/syndicate4
+WorkingDirectory=/opt/ngao_soc
 ExecStart=/usr/bin/docker compose up -d
 ExecStop=/usr/bin/docker compose down
 TimeoutStartSec=300
@@ -201,17 +201,19 @@ WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
-systemctl enable syndicate4
+systemctl enable ngao_soc
 echo "systemd service enabled"
 
 echo ""
-echo "=== SYNDICATE4 SETUP COMPLETE: $(date) ==="
+echo "=== ngao_soc SETUP COMPLETE: $(date) ==="
 echo ""
 echo "Services:"
 echo "  Elasticsearch : http://localhost:9200"
 echo "  Kibana        : http://localhost:5601"
 echo "  ML API        : http://localhost:8000"
 echo ""
-echo "Reconnect: tmux attach -t syndicate4"
-echo "Logs:      tail -f /var/log/syndicate4-setup.log"
+echo "Reconnect: tmux attach -t ngao_soc"
+echo "Logs:      tail -f /var/log/ngao_soc-setup.log"
 docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+
+

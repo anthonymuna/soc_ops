@@ -1,4 +1,4 @@
-cd /opt/syndicate4
+cd /opt/ngao_soc
 sudo docker compose exec -T django_api python manage.py shell << 'PYEOF'
 from django.contrib.auth import get_user_model
 User = get_user_model()

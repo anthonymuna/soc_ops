@@ -55,7 +55,7 @@ class DailyReportListView(APIView):
         # 1. Fetch Alert Stats from Elasticsearch
         since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
         try:
-            r = es.search(index="syndicate4-ml-alerts", body={
+            r = es.search(index="ngao-ml-alerts", body={
                 "query": {
                     "range": {"ml_detected_at": {"gte": since}}
                 },

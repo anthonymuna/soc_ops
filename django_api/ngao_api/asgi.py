@@ -1,4 +1,4 @@
 import os
 from django.core.asgi import get_asgi_application
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'syndicate4.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'ngao_api.settings')
 application = get_asgi_application()

@@ -1,6 +1,6 @@
 {
-  "name": "syndicate4-dashboard",
-  "version": "1.0.0",
+  "name": "ngao-soc-dashboard",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
     "dev": "vite",

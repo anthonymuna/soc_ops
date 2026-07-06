@@ -6,7 +6,7 @@ class HuntQuery(models.Model):
     """A saved ES query — analyst's reusable search."""
     name          = models.CharField(max_length=200)
     description   = models.TextField(blank=True)
-    es_index      = models.CharField(max_length=100, default='syndicate4-ml-alerts')
+    es_index      = models.CharField(max_length=100, default='ngao-ml-alerts')
     es_query      = models.JSONField()           # raw ES DSL body
     filters       = models.JSONField(default=dict)  # human-readable filter state for UI
     tags          = models.JSONField(default=list)  # e.g. ["lateral_movement", "BRU-001"]
