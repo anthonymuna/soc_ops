@@ -4,7 +4,7 @@ import {
   Settings, Layers, Map, Activity, Clock, FileText, Crosshair, ChevronDown, User as UserIcon, Brain, BarChart2
 } from 'lucide-react'
 import { useSOC } from './hooks/useSOC'
-import { isLoggedIn, logout, getToken, updateUserCards, getUserProfile } from './auth'
+import { isLoggedIn, logout, getToken, updateUserCards, getUserProfile, refreshUserProfile } from './auth'
 import LoginPage from './components/LoginPage'
 import AlertFeed from './components/AlertFeed'
 import MitreHeatmap from './components/MitreHeatmap'
@@ -40,6 +40,8 @@ function isExecutiveUser(userProfile) {
 
 export default function App() {
   const [authed, setAuthed] = useState(isLoggedIn)
+  const [userProfile, setUserProfile] = useState(getUserProfile)
+  const [profileReady, setProfileReady] = useState(!isLoggedIn())
   const [dark, setDark] = useState(true)
 
   useEffect(() => {
@@ -53,10 +55,36 @@ export default function App() {
 
   const handleLogout = useCallback(async () => {
     await logout()
+    setUserProfile(null)
+    setProfileReady(true)
     setAuthed(false)
   }, [])
   
   const handleUnauth = useCallback(() => setAuthed(false), [])
+
+  useEffect(() => {
+    if (!authed) {
+      setProfileReady(true)
+      return
+    }
+
+    let cancelled = false
+    setProfileReady(false)
+    refreshUserProfile()
+      .then(profile => {
+        if (!cancelled) setUserProfile(profile || getUserProfile())
+      })
+      .catch(() => {
+        if (!cancelled) setUserProfile(getUserProfile())
+      })
+      .finally(() => {
+        if (!cancelled) setProfileReady(true)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [authed])
 
   // Auto-logout due to inactivity (15 minutes)
   useEffect(() => {
@@ -91,10 +119,17 @@ export default function App() {
   }, [authed, handleLogout]);
 
   if (!authed) {
-    return <LoginPage onLogin={() => setAuthed(true)} />
+    return <LoginPage onLogin={() => { setProfileReady(false); setAuthed(true) }} />
   }
 
-  const userProfile = getUserProfile()
+  if (!profileReady) {
+    return (
+      <div className="min-h-screen bg-[#090d16] text-slate-400 flex items-center justify-center text-xs uppercase tracking-widest">
+        Loading access profile...
+      </div>
+    )
+  }
+
   if (isExecutiveUser(userProfile)) {
     return <ExecutiveDashboard onLogout={handleLogout} onUnauth={handleUnauth} userProfile={userProfile} />
   }

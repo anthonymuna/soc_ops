@@ -67,6 +67,18 @@ export function getUserProfile() {
   return u ? JSON.parse(u) : null
 }
 
+export async function refreshUserProfile() {
+  const token = getToken()
+  if (!token) return null
+  const r = await fetch('/api/auth/me/', {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!r.ok) throw new Error('Failed to refresh profile')
+  const user = await r.json()
+  sessionStorage.setItem('s4_user', JSON.stringify(user))
+  return user
+}
+
 export async function register(userData) {
   const r = await fetch('/api/auth/register/', {
     method: 'POST',
