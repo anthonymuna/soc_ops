@@ -34,15 +34,24 @@ const CONNECTORS = [
   // { id: 'threat_intelligence', label: 'Threat Intel' }
 ];
 
+const SENIOR_RANKS = ['MAJ', 'LT COL', 'COL', 'BRIG', 'MAJ GEN', 'LT GEN', 'GEN'];
+const DASHBOARD_VIEW_KEY = 'ngao_dashboard_view';
+
 function isExecutiveUser(userProfile) {
   const role = String(userProfile?.role || '').toLowerCase()
   return role.includes('executive') || role.includes('management') || role.includes('command')
+}
+
+function canAccessExecutiveDashboard(userProfile) {
+  const rank = String(userProfile?.rank || '').toUpperCase().trim()
+  return isExecutiveUser(userProfile) || SENIOR_RANKS.includes(rank) || Boolean(userProfile?.is_staff)
 }
 
 export default function App() {
   const [authed, setAuthed] = useState(isLoggedIn)
   const [userProfile, setUserProfile] = useState(getUserProfile)
   const [profileReady, setProfileReady] = useState(!isLoggedIn())
+  const [dashboardView, setDashboardView] = useState(() => sessionStorage.getItem(DASHBOARD_VIEW_KEY) || null)
   const [dark, setDark] = useState(true)
 
   useEffect(() => {
@@ -58,6 +67,8 @@ export default function App() {
     await logout()
     setUserProfile(null)
     setProfileReady(true)
+    setDashboardView(null)
+    sessionStorage.removeItem(DASHBOARD_VIEW_KEY)
     setAuthed(false)
   }, [])
   
@@ -86,6 +97,31 @@ export default function App() {
       cancelled = true
     }
   }, [authed])
+
+  useEffect(() => {
+    if (!authed || !profileReady || !userProfile) return
+
+    if (!canAccessExecutiveDashboard(userProfile)) {
+      setDashboardView('analyst')
+      sessionStorage.removeItem(DASHBOARD_VIEW_KEY)
+      return
+    }
+
+    const storedView = sessionStorage.getItem(DASHBOARD_VIEW_KEY)
+    if (storedView === 'executive' || storedView === 'analyst') {
+      setDashboardView(storedView)
+      return
+    }
+
+    const defaultView = isExecutiveUser(userProfile) ? 'executive' : 'analyst'
+    setDashboardView(defaultView)
+    sessionStorage.setItem(DASHBOARD_VIEW_KEY, defaultView)
+  }, [authed, profileReady, userProfile])
+
+  const handleDashboardViewChange = useCallback((view) => {
+    setDashboardView(view)
+    sessionStorage.setItem(DASHBOARD_VIEW_KEY, view)
+  }, [])
 
   // Auto-logout due to inactivity (15 minutes)
   useEffect(() => {
@@ -131,14 +167,72 @@ export default function App() {
     )
   }
 
-  if (isExecutiveUser(userProfile)) {
-    return <ExecutiveShell onLogout={handleLogout} onUnauth={handleUnauth} userProfile={userProfile} />
+  const canSwitchDashboards = canAccessExecutiveDashboard(userProfile)
+  const effectiveDashboardView = canSwitchDashboards ? (dashboardView || (isExecutiveUser(userProfile) ? 'executive' : 'analyst')) : 'analyst'
+
+  if (canSwitchDashboards && effectiveDashboardView === 'executive') {
+    return (
+      <ExecutiveShell
+        onLogout={handleLogout}
+        onUnauth={handleUnauth}
+        userProfile={userProfile}
+        currentView={effectiveDashboardView}
+        onSwitchView={handleDashboardViewChange}
+      />
+    )
   }
 
-  return <Dashboard onLogout={handleLogout} onUnauth={handleUnauth} />
+  return (
+    <Dashboard
+      onLogout={handleLogout}
+      onUnauth={handleUnauth}
+      canSwitchDashboards={canSwitchDashboards}
+      currentView={effectiveDashboardView}
+      onSwitchView={handleDashboardViewChange}
+    />
+  )
 }
 
-function ExecutiveShell({ onLogout, onUnauth, userProfile }) {
+function DashboardLogoSwitcher({ currentView, onSwitchView, compact = false }) {
+  return (
+    <div className="relative group">
+      <button
+        type="button"
+        className="flex items-center gap-3 rounded-lg p-1.5 hover:bg-slate-800/60 transition-colors"
+        title="Switch dashboard view"
+      >
+        <img src="/logo.jpeg" alt="NGAO SOC" className="w-9 h-9 rounded-full object-cover border border-cyan-500/30" />
+        {!compact && (
+          <div className="text-left">
+            <div className="font-bold text-slate-100 tracking-wider text-sm uppercase">NGAO SOC</div>
+            <div className="text-[10px] uppercase tracking-widest text-slate-500">{currentView === 'executive' ? 'Executive View' : 'Analyst View'}</div>
+          </div>
+        )}
+        <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+      </button>
+
+      <div className="absolute left-0 top-full mt-2 w-56 bg-[#0e1522] border border-slate-700/80 rounded-lg shadow-xl hidden group-hover:block z-50 overflow-hidden">
+        {[
+          { id: 'executive', label: 'Executive Dashboard' },
+          { id: 'analyst', label: 'Analyst Dashboard' },
+        ].map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onSwitchView(item.id)}
+            className={`w-full text-left px-3 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${
+              currentView === item.id ? 'bg-cyan-500/10 text-cyan-400' : 'text-slate-400 hover:bg-[#151c2b] hover:text-slate-100'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ExecutiveShell({ onLogout, onUnauth, userProfile, currentView, onSwitchView }) {
   const nameParts = userProfile?.name?.trim().split(' ') || []
   const surname = nameParts.length > 1 ? nameParts[nameParts.length - 1] : nameParts[0] || 'Executive'
   const displayName = `${userProfile?.rank || 'Command'} ${surname}`
@@ -146,15 +240,7 @@ function ExecutiveShell({ onLogout, onUnauth, userProfile }) {
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100 font-sans">
       <header className="h-16 bg-[#0e1522] border-b border-slate-800 flex items-center justify-between px-6">
-        <div className="flex items-center gap-3">
-          <div className="rounded-full p-1.5 bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
-            <BarChart2 className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="font-bold text-slate-100 tracking-wider text-sm uppercase">NGAO SOC Command Dashboard</div>
-            <div className="text-[10px] uppercase tracking-widest text-slate-500">Executive View</div>
-          </div>
-        </div>
+        <DashboardLogoSwitcher currentView={currentView} onSwitchView={onSwitchView} />
 
         <div className="flex items-center gap-4">
           <div className="hidden sm:block text-right">
@@ -178,7 +264,7 @@ function ExecutiveShell({ onLogout, onUnauth, userProfile }) {
   )
 }
 
-function Dashboard({ onLogout, onUnauth }) {
+function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentView = 'analyst', onSwitchView }) {
   const [tab, setTab] = useState('dashboard')
   const [selectedMitreId, setSelectedMitreId] = useState(null)
   const [selectedConnector, setSelectedConnector] = useState('wazuh')
@@ -300,12 +386,16 @@ function Dashboard({ onLogout, onUnauth }) {
       <header className="h-16 bg-[#0e1522] border-b border-slate-800 flex items-center justify-between px-6 shrink-0 z-50">
         
         {/* Left: Brand */}
-        <div className="flex items-center gap-3">
-          <div className="relative alert-teal-glow rounded-full p-1.5 bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
-            <Shield className="w-5 h-5" />
+        {canSwitchDashboards ? (
+          <DashboardLogoSwitcher currentView={currentView} onSwitchView={onSwitchView} compact />
+        ) : (
+          <div className="flex items-center gap-3">
+            <div className="relative alert-teal-glow rounded-full p-1.5 bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+              <Shield className="w-5 h-5" />
+            </div>
+            <span className="font-bold text-slate-100 tracking-wider text-sm uppercase">NGAO SOC</span>
           </div>
-          <span className="font-bold text-slate-100 tracking-wider text-sm uppercase">NGAO SOC</span>
-        </div>
+        )}
 
         {/* Center: Tabs */}
         <div className="hidden md:flex items-center gap-6">
