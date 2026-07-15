@@ -37,7 +37,18 @@ export default function CriticalThreats({ alerts, connector, userProfile }) {
     return ''
   }
 
-  const getAffectedIp = (alert) => getDstIp(alert) || getSrcIp(alert) || alert?.agent?.ip || alert?.agent_ip || 'Unknown IP'
+  const getAffectedIp = (alert) => (
+    alert?.asset_ip ||
+    alert?.agent_ip ||
+    alert?.agent?.ip ||
+    alert?.agent?.ip_address ||
+    alert?.host?.ip ||
+    alert?.host_ip ||
+    alert?.computer_ip ||
+    getDstIp(alert) ||
+    getSrcIp(alert) ||
+    'Unknown IP'
+  )
 
   const getIncidentEvent = (alert) => {
     return firstText(

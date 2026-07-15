@@ -142,6 +142,23 @@ def _safe_confidence(alert: dict) -> float:
         return 0.0
 
 
+def _affected_host_ip(alert: dict) -> str:
+    agent = alert.get("agent") if isinstance(alert.get("agent"), dict) else {}
+    host = alert.get("host") if isinstance(alert.get("host"), dict) else {}
+    return (
+        alert.get("asset_ip")
+        or alert.get("agent_ip")
+        or agent.get("ip")
+        or agent.get("ip_address")
+        or host.get("ip")
+        or alert.get("host_ip")
+        or alert.get("computer_ip")
+        or alert.get("dst_ip")
+        or alert.get("src_ip")
+        or "Unknown IP"
+    )
+
+
 def _strip_json_fence(content: str) -> str:
     content = content.strip()
     if content.startswith("```json"):
@@ -164,8 +181,7 @@ def _fallback_csoc_narrative(alert: dict) -> dict:
         or "security anomaly"
     )
     src = alert.get("src_ip") or "unknown source"
-    agent_ip = alert.get("agent", {}).get("ip") if isinstance(alert.get("agent"), dict) else None
-    dst = alert.get("dst_ip") or agent_ip or alert.get("agent_ip") or alert.get("agent_name") or "affected host"
+    dst = _affected_host_ip(alert)
     explanation = (
         alert.get("ml_explanation")
         or alert.get("wazuh_description")
@@ -202,8 +218,7 @@ def _generate_csoc_narrative(alert: dict) -> dict:
     grounding = (
         f"Detection time: {alert.get('ml_detected_at', 'unknown')}\n"
         f"Monitoring tool / connector: {alert.get('connector', 'unknown')}\n"
-        f"Affected host: {alert.get('agent_name', 'unknown')} "
-        f"({alert.get('dst_ip') or alert.get('src_ip', 'unknown')})\n"
+        f"Affected host: {alert.get('agent_name', 'unknown')} ({_affected_host_ip(alert)})\n"
         f"Event type: {alert.get('event_type', 'unknown')}\n"
         f"ML classification: {alert.get('ml_rf_class', 'unknown')} "
         f"(confidence {confidence * 100:.1f}%)\n"
@@ -259,7 +274,7 @@ def build_moran_csoc_incident(alert: dict, window: str, reporting_analyst: str) 
     narrative = _generate_csoc_narrative(alert)
 
     hostname = alert.get("agent_name") or "Unknown Host"
-    ip_addr = alert.get("dst_ip") or alert.get("src_ip") or "Unknown IP"
+    ip_addr = _affected_host_ip(alert)
     tool = (alert.get("connector") or "unknown").replace("_", " ").title()
     actions = "\n".join(f"• {item}" for item in narrative["actions_taken"])
     recommendations = "\n".join(f"• {item}" for item in narrative["recommendations"])

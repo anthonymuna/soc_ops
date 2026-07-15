@@ -14,6 +14,48 @@ es = Elasticsearch(settings.ES_HOST)
 logger = logging.getLogger("ngao.alerts")
 
 
+def _agent_id_from_doc(doc):
+    agent = doc.get("agent") if isinstance(doc.get("agent"), dict) else {}
+    return doc.get("agent_id") or doc.get("wazuh_agent_id") or agent.get("id")
+
+
+def _agent_name_from_doc(doc):
+    agent = doc.get("agent") if isinstance(doc.get("agent"), dict) else {}
+    return doc.get("agent_name") or agent.get("name") or doc.get("hostname")
+
+
+def _hydrate_asset_ips(docs):
+    if not docs:
+        return docs
+
+    from .models import Asset
+
+    names = {_agent_name_from_doc(doc) for doc in docs if _agent_name_from_doc(doc)}
+    agent_ids = {_agent_id_from_doc(doc) for doc in docs if _agent_id_from_doc(doc)}
+
+    assets_by_name = {}
+    assets_by_id = {}
+    qs = Asset.objects.filter(is_active=True)
+    if names:
+        for asset in qs.filter(hostname__in=names):
+            assets_by_name[asset.hostname] = asset
+    if agent_ids:
+        for asset in qs.filter(wazuh_agent_id__in=agent_ids):
+            assets_by_id[asset.wazuh_agent_id] = asset
+
+    enriched = []
+    for doc in docs:
+        item = dict(doc)
+        asset = assets_by_name.get(_agent_name_from_doc(item)) or assets_by_id.get(_agent_id_from_doc(item))
+        if asset and asset.ip_address:
+            item.setdefault("asset_ip", str(asset.ip_address))
+            item.setdefault("agent_ip", str(asset.ip_address))
+            agent = item.get("agent") if isinstance(item.get("agent"), dict) else {}
+            item["agent"] = {**agent, "ip": agent.get("ip") or str(asset.ip_address)}
+        enriched.append(item)
+    return enriched
+
+
 
 class AlertsListView(APIView):
     def get(self, request):
@@ -42,9 +84,10 @@ class AlertsListView(APIView):
                     "sort": [{"ml_detected_at": {"order": "desc"}}],
                 },
             )
+            alerts = [h["_source"] for h in resp["hits"]["hits"]]
             return Response({
                 "total": resp["hits"]["total"]["value"],
-                "alerts": [h["_source"] for h in resp["hits"]["hits"]]
+                "alerts": _hydrate_asset_ips(alerts)
             })
         except NotFoundError:
             return Response({"total": 0, "alerts": []})
@@ -76,9 +119,10 @@ class RawLogsListView(APIView):
                     "sort": [{"@timestamp": {"order": "desc"}}],
                 },
             )
+            logs = [h["_source"] for h in resp["hits"]["hits"]]
             return Response({
                 "total": resp["hits"]["total"]["value"],
-                "logs": [h["_source"] for h in resp["hits"]["hits"]]
+                "logs": _hydrate_asset_ips(logs)
             })
         except NotFoundError:
             return Response({"total": 0, "logs": []})
@@ -91,7 +135,8 @@ class AlertDetailView(APIView):
                 resp = es.search(index=settings.ES_ALERT_INDEX, body={"query": {"term": {"id": pk}}})
                 if not resp["hits"]["hits"]:
                     return Response({"detail": "Not found."}, status=404)
-            return Response(resp["hits"]["hits"][0]["_source"])
+            doc = resp["hits"]["hits"][0]["_source"]
+            return Response(_hydrate_asset_ips([doc])[0])
         except Exception as e:
             return Response({"error": str(e)}, status=500)
 
