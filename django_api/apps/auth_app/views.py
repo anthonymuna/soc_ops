@@ -265,9 +265,7 @@ class ForgotPasswordView(APIView):
     throttle_scope = 'password_reset'
 
     def post(self, request):
-        print('ForgotPasswordView raw body:', request.body)
         logger.debug(f"ForgotPasswordView received Content-Type: {request.content_type}")
-        logger.debug(f"ForgotPasswordView raw body: {request.body}")
         serializer = PasswordResetRequestSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
@@ -297,6 +295,14 @@ class ForgotPasswordView(APIView):
         token_obj.save()
 
         email_sent = send_password_reset_email(user, token_obj.token)
+        if not email_sent:
+            return Response({
+                "error": (
+                    "Password reset could not send email right now. "
+                    "Please contact the SOC administrator to check SMTP credentials."
+                )
+            }, status=503)
+
         logger.info(
             f"Password reset requested: {user.service_number} ({user.email}) "
             f"— token={token_obj.token[:8]}... email_sent={email_sent}"

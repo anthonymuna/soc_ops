@@ -157,13 +157,19 @@ if not QWEN_API_KEY:
     warnings.warn("QWEN_API_KEY not set — AI features will fail")
 
 # Email configuration – Gmail SMTP (defaults can be overridden via env vars)
+def env_bool(name, default=False):
+    value = os.getenv(name)
+    if value is None or value == "":
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
 # Use SSL (port 465) by default; TLS (port 587) can be chosen by setting EMAIL_USE_SSL=False
 EMAIL_PORT = int(os.getenv('EMAIL_PORT', 465))
-EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', 'True') == 'True'
+EMAIL_USE_SSL = env_bool('EMAIL_USE_SSL', True)
 # If SSL is disabled, enable TLS
-EMAIL_USE_TLS = not EMAIL_USE_SSL and os.getenv('EMAIL_USE_TLS', 'True') == 'True'
+EMAIL_USE_TLS = not EMAIL_USE_SSL and env_bool('EMAIL_USE_TLS', True)
 # Gmail credentials (app password without spaces)
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', 'ngaosoc24@gmail.com')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
