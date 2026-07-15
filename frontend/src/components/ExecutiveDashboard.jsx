@@ -6,6 +6,7 @@ import {
   Brain,
   Clock,
   Crosshair,
+  Globe,
   RefreshCw,
   ShieldCheck,
   Target,
@@ -14,6 +15,57 @@ import {
 import { getToken } from '../auth'
 
 const POLL_MS = 60000
+
+const GLOBAL_THREAT_ACTORS = [
+  {
+    name: 'The Gentlemen',
+    category: 'Ransomware / extortion',
+    signal: 'Surging',
+    relevance: 'Kenya/East Africa exposure',
+    assessment: 'No public Kenya victim confirmed. Current reporting shows rapid global ransomware growth, with education, government, telecoms, and healthcare exposed.',
+  },
+  {
+    name: 'Qilin',
+    category: 'Ransomware-as-a-service',
+    signal: 'High revenue',
+    relevance: 'Kenya/East Africa exposure',
+    assessment: 'No public Kenya victim confirmed. East African public services, healthcare, education, and financial entities should treat this as a credible opportunistic risk.',
+  },
+  {
+    name: 'ShinyHunters / UNC6040',
+    category: 'SaaS data theft / vishing',
+    signal: 'Active',
+    relevance: 'Kenya/East Africa exposure',
+    assessment: 'No public Kenya victim confirmed. Organizations using Salesforce, SSO, helpdesk workflows, or large SaaS integrations are exposed to social-engineering-led data theft.',
+  },
+  {
+    name: 'Salt Typhoon / Volt Typhoon',
+    category: 'Telecom and critical infrastructure espionage',
+    signal: 'Strategic',
+    relevance: 'Monitor closely',
+    assessment: 'No public Kenya victim confirmed. East African telecoms, government networks, and critical infrastructure should monitor these China-nexus TTPs.',
+  },
+  {
+    name: 'MuddyWater',
+    category: 'Cyber espionage',
+    signal: 'Africa reporting',
+    relevance: 'Africa-relevant',
+    assessment: 'Public reporting describes targeting across Africa. Kenya and East Africa should monitor government, aviation, maritime, telecoms, finance, and diplomatic exposure.',
+  },
+  {
+    name: 'Lazarus / APT38',
+    category: 'Financial theft / espionage',
+    signal: 'Persistent',
+    relevance: 'Kenya/East Africa exposure',
+    assessment: 'No public Kenya victim confirmed. Banks, fintech, crypto, software suppliers, and payment platforms remain credible regional exposure areas.',
+  },
+]
+
+function getRelevanceTone(relevance) {
+  if (relevance === 'Africa-relevant') return 'bg-orange-500/10 text-orange-300 border-orange-500/30'
+  if (relevance === 'Monitor closely') return 'bg-cyan-500/10 text-cyan-300 border-cyan-500/30'
+  return 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+}
 
 export default function ExecutiveDashboard({ onUnauth }) {
   const [data, setData] = useState(null)
@@ -190,9 +242,37 @@ export default function ExecutiveDashboard({ onUnauth }) {
         </section>
 
         <section className="glass-panel border border-slate-800 rounded-lg p-5 bg-[#0d1520]/80">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-2 text-cyan-400">
+              <Globe className="w-5 h-5" />
+              <h2 className="text-sm font-bold uppercase tracking-widest">Global Threat Actor Watch</h2>
+            </div>
+            <span className="text-[10px] text-slate-500 font-mono uppercase tracking-widest">Jul 2026</span>
+          </div>
+          <div className="space-y-3 max-h-[520px] overflow-auto pr-2">
+            {GLOBAL_THREAT_ACTORS.map(actor => (
+              <div key={actor.name} className="border border-slate-800 bg-slate-950/40 rounded-md p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="font-bold text-sm text-slate-200">{actor.name}</div>
+                    <div className="text-xs text-slate-500 mt-1">{actor.category} - {actor.signal}</div>
+                  </div>
+                  <span className={`px-2 py-1 rounded border text-[9px] uppercase tracking-widest font-bold whitespace-nowrap ${getRelevanceTone(actor.relevance)}`}>
+                    {actor.relevance}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-400 mt-3 leading-relaxed">{actor.assessment}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <div className="grid grid-cols-1 2xl:grid-cols-2 gap-6">
+        <section className="glass-panel border border-slate-800 rounded-lg p-5 bg-[#0d1520]/80">
           <div className="flex items-center gap-2 text-cyan-400 mb-4">
             <Target className="w-5 h-5" />
-            <h2 className="text-sm font-bold uppercase tracking-widest">Top Threat Actors</h2>
+            <h2 className="text-sm font-bold uppercase tracking-widest">Internal Threat Actor IPs</h2>
           </div>
           <div className="space-y-3">
             {data.top_threat_actors.map(actor => (
