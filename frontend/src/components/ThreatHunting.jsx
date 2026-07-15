@@ -7,44 +7,104 @@ import {
 import { getToken } from '../auth';
 import { getAgentName, getSrcIp, getDstIp } from '../utils/fieldExtractor';
 
+const HUNTING_CACHE_KEY = 'ngao_threat_hunting_cache_v1';
+
+const DEFAULT_VISUAL_FILTERS = {
+  event_type: '',
+  src_ip: '',
+  dst_ip: '',
+  ml_severity: '',
+};
+
+const readHuntingCache = () => {
+  try {
+    const cached = localStorage.getItem(HUNTING_CACHE_KEY);
+    return cached ? JSON.parse(cached) : {};
+  } catch (e) {
+    console.warn('Unable to read threat hunting cache', e);
+    return {};
+  }
+};
+
+const writeHuntingCache = (cache) => {
+  try {
+    localStorage.setItem(HUNTING_CACHE_KEY, JSON.stringify(cache));
+  } catch (e) {
+    console.warn('Unable to persist threat hunting cache', e);
+  }
+};
+
+const normalizeThreatIp = (item) => ({
+  ip: item.ip || item.ip_address,
+  threat_level: item.threat_level || 'unknown',
+  composite_score: item.composite_score ?? item.composite_threat_score ?? 0,
+  abuse_score: item.abuse_score ?? 0,
+  total_events: item.total_events ?? 0,
+  last_seen: item.last_seen || item.enriched_at || null,
+  attacker_type: item.attacker_type || 'Unknown',
+  campaign_name: item.campaign_name || '',
+  targeted_agents: item.targeted_agents || [],
+  recommended_actions: item.recommended_actions || '',
+});
+
+const isMaliciousProfile = (item) => {
+  const level = (item.threat_level || '').toLowerCase();
+  const score = item.composite_score ?? item.composite_threat_score ?? 0;
+  const abuseScore = item.abuse_score ?? 0;
+  return ['critical', 'high'].includes(level) || score >= 50 || abuseScore >= 50 || item.is_blocked;
+};
+
+const mergeThreatIps = (existing = [], incoming = []) => {
+  const merged = new Map();
+  [...existing, ...incoming].forEach((item) => {
+    const normalized = normalizeThreatIp(item);
+    if (!normalized.ip) return;
+    const current = merged.get(normalized.ip);
+    if (!current || new Date(normalized.last_seen || 0) >= new Date(current.last_seen || 0)) {
+      merged.set(normalized.ip, { ...current, ...normalized });
+    }
+  });
+  return Array.from(merged.values()).sort((a, b) => {
+    const scoreDiff = (b.composite_score || 0) - (a.composite_score || 0);
+    if (scoreDiff !== 0) return scoreDiff;
+    return new Date(b.last_seen || 0) - new Date(a.last_seen || 0);
+  });
+};
+
 const ThreatHunting = ({ onUnauth }) => {
+  const [initialCache] = useState(() => readHuntingCache());
   const [activeTab, setActiveTab] = useState('workbench'); // workbench | hypotheses | baselines | campaigns | ai_assistant
   
   // Workbench States
-  const [index, setIndex] = useState('ngao-ml-alerts');
-  const [queryMode, setQueryMode] = useState('visual'); // visual | dsl
-  const [visualFilters, setVisualFilters] = useState({
-    event_type: '',
-    src_ip: '',
-    dst_ip: '',
-    ml_severity: '',
-  });
-  const [rawDsl, setRawDsl] = useState('{\n  "query": {\n    "match_all": {}\n  }\n}');
-  const [timeRange, setTimeRange] = useState('24h');
-  const [size, setSize] = useState(200);
+  const [index, setIndex] = useState(initialCache.index || 'ngao-ml-alerts');
+  const [queryMode, setQueryMode] = useState(initialCache.queryMode || 'visual'); // visual | dsl
+  const [visualFilters, setVisualFilters] = useState(initialCache.visualFilters || DEFAULT_VISUAL_FILTERS);
+  const [rawDsl, setRawDsl] = useState(initialCache.rawDsl || '{\n  "query": {\n    "match_all": {}\n  }\n}');
+  const [timeRange, setTimeRange] = useState(initialCache.timeRange || '24h');
+  const [size, setSize] = useState(initialCache.size || 200);
   const [workbenchLoading, setWorkbenchLoading] = useState(false);
-  const [workbenchResults, setWorkbenchResults] = useState(null);
-  const [savedQueries, setSavedQueries] = useState([]);
+  const [workbenchResults, setWorkbenchResults] = useState(initialCache.workbenchResults || null);
+  const [savedQueries, setSavedQueries] = useState(initialCache.savedQueries || []);
   const [saveQueryModalOpen, setSaveQueryModalOpen] = useState(false);
   const [newQueryName, setNewQueryName] = useState('');
   const [newQueryDesc, setNewQueryDesc] = useState('');
 
   // Hypotheses States
-  const [hypotheses, setHypotheses] = useState([]);
+  const [hypotheses, setHypotheses] = useState(initialCache.hypotheses || []);
   const [hypothesesLoading, setHypothesesLoading] = useState(false);
   const [selectedHypothesis, setSelectedHypothesis] = useState(null);
-  const [hypothesisResults, setHypothesisResults] = useState(null);
+  const [hypothesisResults, setHypothesisResults] = useState(initialCache.hypothesisResults || null);
   const [hypFilterTactic, setHypFilterTactic] = useState('all');
   const [hypFilterSeverity, setHypFilterSeverity] = useState('all');
 
   // Baselines States
-  const [baselines, setBaselines] = useState([]);
-  const [deviations, setDeviations] = useState([]);
+  const [baselines, setBaselines] = useState(initialCache.baselines || []);
+  const [deviations, setDeviations] = useState(initialCache.deviations || []);
   const [baselinesLoading, setBaselinesLoading] = useState(false);
   const [selectedBaseline, setSelectedBaseline] = useState(null);
 
   // Campaigns States
-  const [campaigns, setCampaigns] = useState([]);
+  const [campaigns, setCampaigns] = useState(initialCache.campaigns || []);
   const [campaignsLoading, setCampaignsLoading] = useState(false);
   const [selectedCampaign, setSelectedCampaign] = useState(null);
   const [newCampaignOpen, setNewCampaignOpen] = useState(false);
@@ -74,6 +134,9 @@ const ThreatHunting = ({ onUnauth }) => {
 
   // General Notification Error
   const [error, setError] = useState(null);
+  const [maliciousIps, setMaliciousIps] = useState(initialCache.maliciousIps || []);
+  const [lastBackgroundSync, setLastBackgroundSync] = useState(initialCache.lastBackgroundSync || null);
+  const [backgroundRefreshing, setBackgroundRefreshing] = useState(false);
 
   // Helpers
   const getSeverityColor = (sev) => {
@@ -95,7 +158,10 @@ const ThreatHunting = ({ onUnauth }) => {
   // Fetch Saved Queries
   const fetchSavedQueries = async () => {
     const token = getToken();
-    if (!token) return;
+    if (!token) {
+      if (onUnauth) onUnauth();
+      return;
+    }
     try {
       const r = await fetch('/api/hunt/queries/', {
         headers: { 'Authorization': `Bearer ${token}` }
@@ -108,10 +174,14 @@ const ThreatHunting = ({ onUnauth }) => {
   };
 
   // Fetch Hypotheses
-  const fetchHypotheses = async () => {
-    setHypothesesLoading(true);
+  const fetchHypotheses = async (showLoading = true) => {
+    if (showLoading && hypotheses.length === 0) setHypothesesLoading(true);
     const token = getToken();
-    if (!token) return;
+    if (!token) {
+      if (onUnauth) onUnauth();
+      setHypothesesLoading(false);
+      return;
+    }
     try {
       let url = '/api/hunt/hypotheses/';
       const params = [];
@@ -131,10 +201,14 @@ const ThreatHunting = ({ onUnauth }) => {
   };
 
   // Fetch Baselines & Deviations
-  const fetchBaselines = async () => {
-    setBaselinesLoading(true);
+  const fetchBaselines = async (showLoading = true) => {
+    if (showLoading && baselines.length === 0 && deviations.length === 0) setBaselinesLoading(true);
     const token = getToken();
-    if (!token) return;
+    if (!token) {
+      if (onUnauth) onUnauth();
+      setBaselinesLoading(false);
+      return;
+    }
     try {
       const r1 = await fetch('/api/hunt/baselines/', { headers: { 'Authorization': `Bearer ${token}` } });
       const r2 = await fetch('/api/hunt/deviations/', { headers: { 'Authorization': `Bearer ${token}` } });
@@ -145,10 +219,14 @@ const ThreatHunting = ({ onUnauth }) => {
   };
 
   // Fetch Campaigns
-  const fetchCampaigns = async () => {
-    setCampaignsLoading(true);
+  const fetchCampaigns = async (showLoading = true) => {
+    if (showLoading && campaigns.length === 0) setCampaignsLoading(true);
     const token = getToken();
-    if (!token) return;
+    if (!token) {
+      if (onUnauth) onUnauth();
+      setCampaignsLoading(false);
+      return;
+    }
     try {
       const r = await fetch('/api/hunt/campaigns/', {
         headers: { 'Authorization': `Bearer ${token}` }
@@ -160,12 +238,58 @@ const ThreatHunting = ({ onUnauth }) => {
     finally { setCampaignsLoading(false); }
   };
 
+  const fetchMaliciousIps = async () => {
+    const token = getToken();
+    if (!token) {
+      if (onUnauth) onUnauth();
+      return;
+    }
+    try {
+      const r = await fetch('/api/alerts/ti/?limit=100', {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+      if (r.status === 401) {
+        if (onUnauth) onUnauth();
+        return;
+      }
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.detail || 'Failed to fetch malicious IPs');
+      const incoming = (data.intelligence || []).filter(isMaliciousProfile);
+      setMaliciousIps((prev) => mergeThreatIps(prev, incoming));
+      setLastBackgroundSync(new Date().toISOString());
+    } catch (e) {
+      console.error('Threat intel refresh failed', e);
+    }
+  };
+
+  const refreshHuntingData = async ({ visibleLoad = false } = {}) => {
+    setBackgroundRefreshing(true);
+    try {
+      await Promise.all([
+        fetchMaliciousIps(),
+        fetchSavedQueries(),
+        fetchHypotheses(visibleLoad),
+        fetchBaselines(visibleLoad),
+        fetchCampaigns(visibleLoad),
+      ]);
+    } finally {
+      setBackgroundRefreshing(false);
+    }
+  };
+
   // Trigger Workbench search
   const handleRunWorkbench = async (dslPayload = null) => {
     setWorkbenchLoading(true);
     setError(null);
     const token = getToken();
-    if (!token) return;
+    if (!token) {
+      if (onUnauth) onUnauth();
+      setWorkbenchLoading(false);
+      return;
+    }
 
     let payloadQuery = {};
     if (dslPayload) {
@@ -214,6 +338,17 @@ const ThreatHunting = ({ onUnauth }) => {
     } finally {
       setWorkbenchLoading(false);
     }
+  };
+
+  const handleHuntIp = (ip) => {
+    const nextFilters = { ...visualFilters, src_ip: ip };
+    setActiveTab('workbench');
+    setQueryMode('visual');
+    setVisualFilters(nextFilters);
+    handleRunWorkbench({
+      query: { bool: { must: [{ term: { src_ip: ip } }] } },
+      sort: [{ ml_detected_at: { order: 'desc' } }]
+    });
   };
 
   // Run Saved Query
@@ -492,6 +627,55 @@ const ThreatHunting = ({ onUnauth }) => {
     }
   }, [activeTab, hypFilterTactic, hypFilterSeverity]);
 
+  useEffect(() => {
+    refreshHuntingData({ visibleLoad: true });
+    const refreshTimer = setInterval(() => refreshHuntingData(), 60000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') refreshHuntingData();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(refreshTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    writeHuntingCache({
+      index,
+      queryMode,
+      visualFilters,
+      rawDsl,
+      timeRange,
+      size,
+      workbenchResults,
+      savedQueries,
+      hypotheses,
+      hypothesisResults,
+      baselines,
+      deviations,
+      campaigns,
+      maliciousIps,
+      lastBackgroundSync,
+    });
+  }, [
+    index,
+    queryMode,
+    visualFilters,
+    rawDsl,
+    timeRange,
+    size,
+    workbenchResults,
+    savedQueries,
+    hypotheses,
+    hypothesisResults,
+    baselines,
+    deviations,
+    campaigns,
+    maliciousIps,
+    lastBackgroundSync,
+  ]);
+
   return (
     <div className="flex flex-col min-h-screen bg-[#0a0f1a] text-slate-200 font-sans space-y-6">
       
@@ -674,6 +858,54 @@ const ThreatHunting = ({ onUnauth }) => {
                   </div>
 
                 </div>
+              </div>
+
+              <div className="glass-panel p-5 rounded-xl border-[#1e2d3d]">
+                <div className="flex items-center justify-between border-b border-[#1e2d3d] pb-2 mb-3">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-400" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Malicious IP Watch</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-[9px] text-slate-500 font-mono">
+                    {backgroundRefreshing && <RefreshCw className="w-3 h-3 animate-spin text-cyan-400" />}
+                    <span>{lastBackgroundSync ? new Date(lastBackgroundSync).toLocaleTimeString() : 'SYNC PENDING'}</span>
+                  </div>
+                </div>
+
+                {maliciousIps.length === 0 ? (
+                  <span className="text-[10px] text-slate-500 font-mono block text-center py-4">No malicious IPs discovered yet.</span>
+                ) : (
+                  <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
+                    {maliciousIps.slice(0, 8).map((item) => (
+                      <button
+                        key={item.ip}
+                        onClick={() => handleHuntIp(item.ip)}
+                        className="w-full bg-[#121b28]/60 border border-[#1e2d3d] hover:border-rose-500/40 rounded-md p-3 text-left transition-all group"
+                        title={`Hunt ${item.ip}`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs font-bold text-slate-100">{item.ip}</span>
+                              <span className={`px-2 py-0.5 rounded border text-[9px] font-bold uppercase ${getSeverityColor(item.threat_level)}`}>
+                                {item.threat_level}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[9px] text-slate-500 font-mono">
+                              <span>Score {item.composite_score || 0}</span>
+                              <span>Abuse {item.abuse_score || 0}%</span>
+                              <span>Events {item.total_events || 0}</span>
+                            </div>
+                            <div className="mt-1 text-[10px] text-slate-500 truncate">
+                              {item.campaign_name || item.attacker_type || 'Unattributed'}{item.targeted_agents?.length ? ` - ${item.targeted_agents.slice(0, 2).join(', ')}` : ''}
+                            </div>
+                          </div>
+                          <ArrowRight className="w-4 h-4 text-slate-600 group-hover:text-rose-400 shrink-0 mt-1" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Saved Query Directory */}
