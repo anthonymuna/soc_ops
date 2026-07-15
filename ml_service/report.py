@@ -103,6 +103,9 @@ def _extract_mitre_ids(alert: dict) -> list[str]:
     value = alert.get("mitre_technique") or alert.get("mitre_id")
     if not value:
         value = alert.get("mitre_techniques") or alert.get("mitre_ids") or []
+    if not value and isinstance(alert.get("rule"), dict):
+        mitre = alert.get("rule", {}).get("mitre") or {}
+        value = mitre.get("id") or mitre.get("ids") or []
     if isinstance(value, str):
         return [value] if value else []
     if isinstance(value, list):
@@ -113,7 +116,14 @@ def _extract_mitre_ids(alert: dict) -> list[str]:
 def _resolve_tactic_technique(alert: dict) -> tuple[str, str]:
     ids = _extract_mitre_ids(alert)
     if not ids:
-        return "Unknown Tactic", "Unclassified"
+        mitre = alert.get("rule", {}).get("mitre") if isinstance(alert.get("rule"), dict) else {}
+        tactics = mitre.get("tactic") or mitre.get("tactics") if isinstance(mitre, dict) else None
+        techniques = mitre.get("technique") or mitre.get("techniques") if isinstance(mitre, dict) else None
+        if isinstance(tactics, list):
+            tactics = ", ".join(str(item) for item in tactics if item)
+        if isinstance(techniques, list):
+            techniques = ", ".join(str(item) for item in techniques if item)
+        return tactics or "Unknown Tactic", techniques or "Unclassified"
 
     tactics = []
     techniques = []
@@ -144,13 +154,24 @@ def _strip_json_fence(content: str) -> str:
 
 
 def _fallback_csoc_narrative(alert: dict) -> dict:
-    event = alert.get("event_type") or alert.get("ml_rf_class") or "security anomaly"
+    rule = alert.get("rule") if isinstance(alert.get("rule"), dict) else {}
+    event = (
+        alert.get("event_type")
+        or rule.get("description")
+        or alert.get("wazuh_description")
+        or alert.get("message")
+        or alert.get("ml_rf_class")
+        or "security anomaly"
+    )
     src = alert.get("src_ip") or "unknown source"
-    dst = alert.get("dst_ip") or alert.get("agent_name") or "affected host"
+    agent_ip = alert.get("agent", {}).get("ip") if isinstance(alert.get("agent"), dict) else None
+    dst = alert.get("dst_ip") or agent_ip or alert.get("agent_ip") or alert.get("agent_name") or "affected host"
     explanation = (
         alert.get("ml_explanation")
         or alert.get("wazuh_description")
-        or alert.get("rule", {}).get("description")
+        or rule.get("description")
+        or alert.get("message")
+        or alert.get("full_log")
         or "The alert was generated from available security telemetry and requires analyst validation."
     )
     return {

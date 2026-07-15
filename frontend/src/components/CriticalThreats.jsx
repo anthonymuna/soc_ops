@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react'
 import { Shield, Download, Eye, X, Loader2, FileText, Settings2 } from 'lucide-react'
-import { getAgentName, getSrcIp, getAlertId } from '../utils/fieldExtractor'
+import { getAgentName, getSrcIp, getDstIp, getAlertId, getEventType } from '../utils/fieldExtractor'
 import { getToken } from '../auth'
 
 export default function CriticalThreats({ alerts, connector, userProfile }) {
@@ -18,6 +18,95 @@ export default function CriticalThreats({ alerts, connector, userProfile }) {
       return a.severity === 'critical' || a.severity === 'high'
     }).slice(0, 50) // limit to 50 for performance
   }, [alerts, connector])
+
+  const asArray = (value) => {
+    if (!value) return []
+    return Array.isArray(value) ? value.filter(Boolean) : [value]
+  }
+
+  const cleanText = (value) => {
+    if (!value || typeof value !== 'string') return ''
+    return value.trim()
+  }
+
+  const firstText = (...values) => {
+    for (const value of values) {
+      const text = cleanText(value)
+      if (text) return text
+    }
+    return ''
+  }
+
+  const getAffectedIp = (alert) => getDstIp(alert) || getSrcIp(alert) || alert?.agent?.ip || alert?.agent_ip || 'Unknown IP'
+
+  const getIncidentEvent = (alert) => {
+    return firstText(
+      alert?.event_type?.replaceAll?.('_', ' '),
+      alert?.rule?.description,
+      alert?.wazuh_description,
+      alert?.message,
+      alert?.ml_rf_class?.replaceAll?.('_', ' '),
+      getEventType(alert)
+    ) || 'Security anomaly detected'
+  }
+
+  const getIncidentDescriptionFallback = (alert) => {
+    return firstText(
+      alert?.ml_explanation,
+      alert?.ai_explanation,
+      alert?.wazuh_description,
+      alert?.rule?.description,
+      alert?.message,
+      alert?.full_log
+    ) || 'Security telemetry generated a high-severity alert that requires analyst validation and correlation with host and network logs.'
+  }
+
+  const getMitreTactic = (alert) => {
+    const values = [
+      ...asArray(alert?.mitre_tactic),
+      ...asArray(alert?.mitre_tactics),
+      ...asArray(alert?.rule?.mitre?.tactic),
+      ...asArray(alert?.rule?.mitre?.tactics),
+    ]
+    return values.length ? [...new Set(values)].join(', ') : 'Unknown'
+  }
+
+  const getMitreTechnique = (alert) => {
+    const ids = [
+      ...asArray(alert?.mitre_id),
+      ...asArray(alert?.mitre_ids),
+      ...asArray(alert?.mitre_technique),
+      ...asArray(alert?.mitre_techniques),
+      ...asArray(alert?.rule?.mitre?.id),
+      ...asArray(alert?.rule?.mitre?.ids),
+    ]
+    const names = [
+      ...asArray(alert?.rule?.mitre?.technique),
+      ...asArray(alert?.rule?.mitre?.techniques),
+    ]
+    const values = [...ids, ...names]
+    return values.length ? [...new Set(values)].join(', ') : 'Unknown'
+  }
+
+  const normalizeBullets = (text, fallback) => {
+    const source = cleanText(text) || fallback
+    return source
+      .split('\n')
+      .map(line => line.trim())
+      .filter(Boolean)
+      .map(line => line.replace(/^[-*•]\s*/, '• '))
+      .map(line => line.startsWith('• ') ? line : `• ${line}`)
+      .join('\n')
+  }
+
+  const parseAiSections = (reply) => {
+    const parts = (reply || '').split('|||').map(part => part.trim()).filter(Boolean)
+    return {
+      description: parts[0] || '',
+      actions: parts[1] || '',
+      recommendations: parts[2] || '',
+    }
+  }
 
   const handleView = async (alert) => {
     setSelectedAlert(alert)
@@ -46,15 +135,15 @@ Alert Data: ${JSON.stringify(alert)}`
       if (!resp.ok) throw new Error('Failed to generate report')
       const data = await resp.json()
       
-      const parts = (data.reply || '').split('|||')
+      const sections = parseAiSections(data.reply)
       
       setReportData({
         greeting: new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening',
         socName: 'MORAN CSOC',
         monitoringTool: connector === 'wazuh' ? 'Wazuh' : 'NGAO EDR',
-        incidentDesc: parts[0]?.trim() || 'Description not generated.',
-        actions: parts[1]?.trim() || '• Actions taken not generated.',
-        recommendations: parts[2]?.trim() || '• Recommendations not generated.'
+        incidentDesc: sections.description || getIncidentDescriptionFallback(alert),
+        actions: normalizeBullets(sections.actions, 'Analyst reviewed the alert and captured affected indicators.\nAlert details were correlated with available SOC telemetry.\nIncident severity was validated against automated classification.\nCase details were retained for follow-up investigation.'),
+        recommendations: normalizeBullets(sections.recommendations, 'Validate the affected host and review related activity.\nConfirm whether the observed behavior is authorized.\nApply containment or hardening controls where malicious activity is confirmed.\nPreserve relevant logs and evidence for follow-on analysis.')
       })
 
     } catch (e) {
@@ -63,9 +152,9 @@ Alert Data: ${JSON.stringify(alert)}`
         greeting: 'evening',
         socName: 'MORAN CSOC',
         monitoringTool: 'Wazuh',
-        incidentDesc: 'Failed to generate description. Please check the AI backend connection.',
-        actions: '• Failed to generate actions.',
-        recommendations: '• Failed to generate recommendations.'
+        incidentDesc: getIncidentDescriptionFallback(alert),
+        actions: normalizeBullets('', 'AI generation failed, so the analyst reviewed the alert manually.\nAffected indicators were captured from available telemetry.\nIncident severity was retained for follow-up investigation.'),
+        recommendations: normalizeBullets('', 'Check the AI backend connection.\nValidate the affected host and related alerts.\nPreserve logs while the report is reviewed manually.')
       })
     } finally {
       setIsGenerating(false)
@@ -92,10 +181,10 @@ Alert Data: ${JSON.stringify(alert)}`
   const downloadReport = () => {
     if (!reportData || !selectedAlert) return
     
-    const host = `${getSrcIp(selectedAlert)}(${getAgentName(selectedAlert)})`
-    const evt = selectedAlert.rule?.description || selectedAlert.message || 'Anomaly Detected'
-    const tactic = Array.isArray(selectedAlert.mitre_tactic) ? selectedAlert.mitre_tactic.join(', ') : selectedAlert.mitre_tactic || 'Unknown'
-    const technique = Array.isArray(selectedAlert.mitre_id) ? selectedAlert.mitre_id.join(', ') : selectedAlert.mitre_id || 'Unknown'
+    const host = `${getAffectedIp(selectedAlert)} (${getAgentName(selectedAlert)})`
+    const evt = getIncidentEvent(selectedAlert)
+    const tactic = getMitreTactic(selectedAlert)
+    const technique = getMitreTechnique(selectedAlert)
 
     const reportText = `Good ${reportData.greeting} Madam,
 ${reportData.socName} Report As at: ${getDtg()}
@@ -241,12 +330,12 @@ Reporting Analyst: ${getDisplayName()}
                       <p>Good {reportData.greeting} Madam,</p>
                       <p className="font-bold text-slate-100">{reportData.socName} Report As at: {getDtg()}</p>
                       <p>Monitoring Tool: {reportData.monitoringTool}</p>
-                      <p>Terrain / Affected Host: {getSrcIp(selectedAlert)}({getAgentName(selectedAlert)})</p>
+                      <p>Terrain / Affected Host: {getAffectedIp(selectedAlert)} ({getAgentName(selectedAlert)})</p>
                     </div>
 
                     <div>
                       <h4 className="font-bold text-slate-200 underline mb-1">Incident / Event</h4>
-                      <p>{reportData.monitoringTool} detected: {selectedAlert.rule?.description || selectedAlert.message}</p>
+                      <p>{reportData.monitoringTool} detected: {getIncidentEvent(selectedAlert)}</p>
                     </div>
 
                     <div>
@@ -259,8 +348,8 @@ Reporting Analyst: ${getDisplayName()}
                     </div>
 
                     <div>
-                      <p><span className="font-bold text-slate-200">Tactic:</span> {Array.isArray(selectedAlert.mitre_tactic) ? selectedAlert.mitre_tactic.join(', ') : selectedAlert.mitre_tactic || 'Unknown'}</p>
-                      <p><span className="font-bold text-slate-200">Technique:</span> {Array.isArray(selectedAlert.mitre_id) ? selectedAlert.mitre_id.join(', ') : selectedAlert.mitre_id || 'Unknown'}</p>
+                      <p><span className="font-bold text-slate-200">Tactic:</span> {getMitreTactic(selectedAlert)}</p>
+                      <p><span className="font-bold text-slate-200">Technique:</span> {getMitreTechnique(selectedAlert)}</p>
                     </div>
 
                     <div>
