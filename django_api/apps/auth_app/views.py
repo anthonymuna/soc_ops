@@ -245,8 +245,12 @@ class LoginStep2View(APIView):
                     'access': str(refresh.access_token),
                     'message': 'Account is verified.',
                     'user': {
+                        'service_number': user.service_number,
                         'name': user.name,
-                        'rank': user.rank
+                        'rank': user.rank,
+                        'role': user.role,
+                        'service': user.service,
+                        'unit': user.unit,
                     }
                 })
             else:

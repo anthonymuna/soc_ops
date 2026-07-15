@@ -3,6 +3,8 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from .models import SOCUser
 
+SENIOR_RANKS = {"MAJ", "LT COL", "COL", "BRIG", "MAJ GEN", "LT GEN", "GEN"}
+
 class SOCUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = SOCUser
@@ -43,6 +45,12 @@ class RegistrationSerializer(serializers.ModelSerializer):
     def validate(self, data):
         if data.get('password') != data.get('confirm_password'):
             raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        rank = (data.get('rank') or '').upper().strip()
+        role = (data.get('role') or '').strip()
+        if role == 'Executive' and rank not in SENIOR_RANKS:
+            raise serializers.ValidationError({
+                "role": "Executive Dashboard access is only available for MAJ and above."
+            })
         try:
             validate_password(data.get('password'))
         except DjangoValidationError as e:
