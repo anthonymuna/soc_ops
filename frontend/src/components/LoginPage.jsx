@@ -399,6 +399,15 @@ export default function LoginPage({ onLogin }) {
                   <input type="text" value={regData.unit} onChange={e => setRegData({...regData, unit: e.target.value})} required
                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
                 </div>
+                <div>
+                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Dashboard Access</label>
+                  <select value={regData.role} onChange={e => setRegData({...regData, role: e.target.value})}
+                          className="w-full bg-black/40 border border-cyan-500/20 rounded-lg p-2.5 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400">
+                    <option value="Soc Analyst" className="bg-[#0a0f18]">SOC Analyst Console</option>
+                    <option value="Executive" className="bg-[#0a0f18]">Executive Dashboard</option>
+                    <option value="Soldier" className="bg-[#0a0f18]">Operational User</option>
+                  </select>
+                </div>
 
                 <div>
                   <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-1 font-semibold">Email Address</label>

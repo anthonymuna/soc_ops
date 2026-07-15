@@ -33,6 +33,11 @@ const CONNECTORS = [
   // { id: 'threat_intelligence', label: 'Threat Intel' }
 ];
 
+function isExecutiveUser(userProfile) {
+  const role = String(userProfile?.role || '').toLowerCase()
+  return role.includes('executive') || role.includes('management') || role.includes('command')
+}
+
 export default function App() {
   const [authed, setAuthed] = useState(isLoggedIn)
   const [dark, setDark] = useState(true)
@@ -89,7 +94,52 @@ export default function App() {
     return <LoginPage onLogin={() => setAuthed(true)} />
   }
 
+  const userProfile = getUserProfile()
+  if (isExecutiveUser(userProfile)) {
+    return <ExecutiveDashboard onLogout={handleLogout} onUnauth={handleUnauth} userProfile={userProfile} />
+  }
+
   return <Dashboard onLogout={handleLogout} onUnauth={handleUnauth} />
+}
+
+function ExecutiveDashboard({ onLogout, onUnauth, userProfile }) {
+  const nameParts = userProfile?.name?.trim().split(' ') || []
+  const surname = nameParts.length > 1 ? nameParts[nameParts.length - 1] : nameParts[0] || 'Executive'
+  const displayName = `${userProfile?.rank || 'Command'} ${surname}`
+
+  return (
+    <div className="min-h-screen bg-[#090d16] text-slate-100 font-sans">
+      <header className="h-16 bg-[#0e1522] border-b border-slate-800 flex items-center justify-between px-6">
+        <div className="flex items-center gap-3">
+          <div className="rounded-full p-1.5 bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+            <BarChart2 className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="font-bold text-slate-100 tracking-wider text-sm uppercase">NGAO SOC Command Dashboard</div>
+            <div className="text-[10px] uppercase tracking-widest text-slate-500">Executive View</div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-4">
+          <div className="hidden sm:block text-right">
+            <div className="text-xs font-bold text-slate-200">{displayName}</div>
+            <div className="text-[10px] uppercase tracking-widest text-slate-500">Leadership Access</div>
+          </div>
+          <button
+            onClick={onLogout}
+            className="flex items-center gap-2 px-3 py-2 rounded-md border border-slate-700 text-xs font-bold uppercase tracking-widest text-slate-300 hover:text-rose-300 hover:border-rose-500/50"
+          >
+            <LogOut className="w-4 h-4" />
+            Logout
+          </button>
+        </div>
+      </header>
+
+      <main className="p-6 max-w-7xl mx-auto">
+        <ManagementDashboard onUnauth={onUnauth} />
+      </main>
+    </div>
+  )
 }
 
 function Dashboard({ onLogout, onUnauth }) {
