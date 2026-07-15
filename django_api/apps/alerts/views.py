@@ -9,6 +9,7 @@ from elasticsearch import Elasticsearch, NotFoundError
 import os
 from .models import AlertFeedback
 from .serializers import AssetSerializer
+from apps.auth_app.permissions import IsExecutiveOrManager
 
 es = Elasticsearch(settings.ES_HOST)
 logger = logging.getLogger("ngao.alerts")
@@ -526,6 +527,147 @@ class ThreatIntelStatsView(APIView):
             "high_count": all_profiles.filter(threat_level="high").count(),
             "pending_count": ThreatActorProfile.objects.filter(enrichment_status__in=["pending", "enriching"]).count()
         })
+
+
+class ExecutiveDashboardView(APIView):
+    permission_classes = [IsAuthenticated, IsExecutiveOrManager]
+
+    def get(self, request):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import PendingAction, PredictiveAnalysisReport, ThreatActorProfile
+        from apps.hunt.models import BaselineDeviation, HuntCampaign
+
+        now = timezone.now()
+
+        pending_qs = PendingAction.objects.filter(status="awaiting_approval")
+        pending_oldest = pending_qs.order_by("created_at").first()
+        oldest_pending_age_hours = None
+        if pending_oldest:
+            oldest_pending_age_hours = round((now - pending_oldest.created_at).total_seconds() / 3600, 1)
+
+        latest_prediction = PredictiveAnalysisReport.objects.first()
+        prediction_data = None
+        if latest_prediction:
+            prediction_data = {
+                "id": latest_prediction.id,
+                "created_at": latest_prediction.created_at,
+                "analysis": latest_prediction.analysis,
+                "alerts_analyzed": latest_prediction.alerts_analyzed,
+                "age_hours": round((now - latest_prediction.created_at).total_seconds() / 3600, 1),
+            }
+
+        stall_cutoff = now - timedelta(days=7)
+        stalled_campaigns = list(
+            HuntCampaign.objects.filter(status="active", updated_at__lt=stall_cutoff)
+            .select_related("lead_analyst")
+            .values("id", "name", "lead_analyst__name", "updated_at", "findings_count", "events_reviewed")
+        )
+        active_campaign_count = HuntCampaign.objects.filter(status="active").count()
+
+        deviations_qs = BaselineDeviation.objects.filter(is_acknowledged=False)
+        unack_deviations = list(
+            deviations_qs.order_by("-detected_at")[:10].values(
+                "id", "agent_name", "deviation_type", "severity", "title", "detected_at"
+            )
+        )
+        unack_deviation_count = deviations_qs.count()
+
+        candidate_actors = list(
+            ThreatActorProfile.objects.filter(
+                is_whitelisted=False,
+                threat_level__in=["critical", "high"],
+            ).order_by("-last_seen")[:50]
+        )
+        top_actors = sorted(candidate_actors, key=lambda actor: actor.composite_threat_score, reverse=True)[:10]
+        top_actors_data = [
+            {
+                "ip_address": actor.ip_address,
+                "country": actor.country,
+                "threat_level": actor.threat_level,
+                "attacker_type": actor.attacker_type,
+                "campaign_name": actor.campaign_name,
+                "composite_threat_score": actor.composite_threat_score,
+                "total_events": actor.total_events,
+                "is_blocked": actor.is_blocked,
+                "last_seen": actor.last_seen,
+            }
+            for actor in top_actors
+        ]
+
+        connector_health = self._get_connector_health()
+        risk_score = self._compute_org_risk_score(
+            pending_qs.count(), unack_deviation_count, top_actors_data
+        )
+
+        return Response({
+            "generated_at": now,
+            "org_risk_score": risk_score,
+            "pending_actions": {
+                "count": pending_qs.count(),
+                "oldest_age_hours": oldest_pending_age_hours,
+            },
+            "predictive_analysis": prediction_data,
+            "hunt_campaigns": {
+                "active_count": active_campaign_count,
+                "stalled": stalled_campaigns,
+            },
+            "baseline_deviations": {
+                "unacknowledged_count": unack_deviation_count,
+                "recent": unack_deviations,
+            },
+            "top_threat_actors": top_actors_data,
+            "connector_health": connector_health,
+        })
+
+    def _get_connector_health(self):
+        from django.conf import settings
+        from django.utils.dateparse import parse_datetime
+        from django.utils import timezone
+
+        connectors = ["wazuh", "fortisiem", "umbrella"]
+        health = {}
+        for connector in connectors:
+            try:
+                resp = es.search(
+                    index=settings.ES_ALERT_INDEX,
+                    body={
+                        "query": {"term": {"connector.keyword": connector}},
+                        "sort": [{"ml_detected_at": {"order": "desc"}}],
+                        "size": 1,
+                    },
+                )
+                hits = resp["hits"]["hits"]
+                if not hits:
+                    health[connector] = {"status": "no_data", "last_seen": None, "age_minutes": None}
+                    continue
+                last_ts_str = hits[0]["_source"].get("ml_detected_at")
+                if not last_ts_str:
+                    health[connector] = {"status": "no_data", "last_seen": None, "age_minutes": None}
+                    continue
+                last_ts = parse_datetime(last_ts_str)
+                if not last_ts:
+                    health[connector] = {"status": "error", "error": "unparseable timestamp", "age_minutes": None}
+                    continue
+                if timezone.is_naive(last_ts):
+                    last_ts = timezone.make_aware(last_ts, timezone.get_current_timezone())
+                age_minutes = (timezone.now() - last_ts).total_seconds() / 60
+                health[connector] = {
+                    "status": "healthy" if age_minutes < 30 else "degraded",
+                    "last_seen": last_ts_str,
+                    "age_minutes": round(age_minutes, 1),
+                }
+            except Exception as exc:
+                health[connector] = {"status": "error", "error": str(exc), "age_minutes": None}
+        return health
+
+    def _compute_org_risk_score(self, pending_count, unack_deviations, top_actors):
+        score = 100
+        score -= min(pending_count * 3, 30)
+        score -= min(unack_deviations * 2, 20)
+        critical_actor_count = sum(1 for actor in top_actors if actor["threat_level"] == "critical")
+        score -= min(critical_actor_count * 5, 30)
+        return max(0, min(100, score))
 
 
 class AssetListView(APIView):

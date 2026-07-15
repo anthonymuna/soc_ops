@@ -21,6 +21,7 @@ import SettingsView from './components/Settings'
 import ThreatMap from './components/ThreatMap'
 import AssetRegistry from './components/AssetRegistry'
 import ManagementDashboard from './components/ManagementDashboard'
+import ExecutiveDashboard from './components/ExecutiveDashboard'
 
 import InvestigationModal from './components/InvestigationModal'
 import { getAgentName, getSrcIp, getDstIp, getAlertId } from './utils/fieldExtractor'
@@ -131,13 +132,13 @@ export default function App() {
   }
 
   if (isExecutiveUser(userProfile)) {
-    return <ExecutiveDashboard onLogout={handleLogout} onUnauth={handleUnauth} userProfile={userProfile} />
+    return <ExecutiveShell onLogout={handleLogout} onUnauth={handleUnauth} userProfile={userProfile} />
   }
 
   return <Dashboard onLogout={handleLogout} onUnauth={handleUnauth} />
 }
 
-function ExecutiveDashboard({ onLogout, onUnauth, userProfile }) {
+function ExecutiveShell({ onLogout, onUnauth, userProfile }) {
   const nameParts = userProfile?.name?.trim().split(' ') || []
   const surname = nameParts.length > 1 ? nameParts[nameParts.length - 1] : nameParts[0] || 'Executive'
   const displayName = `${userProfile?.rank || 'Command'} ${surname}`
@@ -171,7 +172,7 @@ function ExecutiveDashboard({ onLogout, onUnauth, userProfile }) {
       </header>
 
       <main className="p-6 max-w-7xl mx-auto">
-        <ManagementDashboard onUnauth={onUnauth} />
+        <ExecutiveDashboard onUnauth={onUnauth} />
       </main>
     </div>
   )

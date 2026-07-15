@@ -46,7 +46,7 @@ class Command(BaseCommand):
                 desc = desc[:97] + '...'
             src = a.get('src_ip', 'Unknown')
             dst = a.get('dst_ip', 'Unknown')
-            mitre = a.get('mitre_techniques', [])
+            mitre = a.get('mitre_technique') or a.get('mitre_techniques') or ''
             prompt_lines.append(f"- Time: {ts} | Type: {evt} | Desc: {desc} | Src: {src} | Dst: {dst} | MITRE: {mitre}")
         
         prompt = "\n".join(prompt_lines)

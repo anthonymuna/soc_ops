@@ -3,13 +3,15 @@ from .views import (
     AlertsListView, AlertDetailView, AlertFeedbackView, AlertReportView, 
     PredictiveAnalysisView, ThreatIntelligenceView, ThreatActorDetailView, 
     WhitelistIPView, TriggerEnrichmentView, ThreatIntelStatsView, RawLogsListView,
-    AssetListView, AssetCriticalityMapView, TriggerAssetSyncView, VulnerabilityIngestView
+    AssetListView, AssetCriticalityMapView, TriggerAssetSyncView, VulnerabilityIngestView,
+    ExecutiveDashboardView
 )
 
 urlpatterns = [
     path('', AlertsListView.as_view(), name='alerts-list'),
     path('raw-logs/', RawLogsListView.as_view(), name='raw-logs-list'),
     path('predictive-analysis/', PredictiveAnalysisView.as_view(), name='predictive-analysis'),
+    path('executive-dashboard/', ExecutiveDashboardView.as_view(), name='executive-dashboard'),
     path('assets/', AssetListView.as_view(), name='asset-list'),
     path('assets/criticality-map/', AssetCriticalityMapView.as_view(), name='asset-criticality-map'),
     path('assets/sync/', TriggerAssetSyncView.as_view(), name='asset-sync'),
