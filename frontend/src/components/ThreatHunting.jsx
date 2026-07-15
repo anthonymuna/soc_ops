@@ -71,6 +71,89 @@ const mergeThreatIps = (existing = [], incoming = []) => {
   });
 };
 
+const GLOBAL_THREAT_ACTORS = [
+  {
+    name: 'The Gentlemen',
+    type: 'Ransomware / extortion',
+    origin: 'Criminal ecosystem',
+    status: 'Surging',
+    kenyaExposure: 'No Kenya-specific public victim confirmed; opportunistic risk to education, government, telecoms, and healthcare.',
+    regionalSignal: 'Exposure',
+    source: 'Check Point / ITPro, Jun 2026',
+  },
+  {
+    name: 'Qilin',
+    type: 'Ransomware-as-a-service',
+    origin: 'Criminal ecosystem',
+    status: 'High revenue',
+    kenyaExposure: 'No Kenya-specific public victim confirmed; East African healthcare, education, and public services remain credible targets.',
+    regionalSignal: 'Exposure',
+    source: 'Rapid7 / TechRadar, Q1 2026',
+  },
+  {
+    name: 'ShinyHunters / UNC6040 / Scattered Spider',
+    type: 'SaaS data theft / vishing',
+    origin: 'Criminal ecosystem',
+    status: 'Active',
+    kenyaExposure: 'No Kenya-specific public victim confirmed; any Kenyan organization using Salesforce or similar SaaS integrations is exposed.',
+    regionalSignal: 'Exposure',
+    source: 'Google Threat Intelligence / FBI, 2025',
+  },
+  {
+    name: 'Salt Typhoon / Volt Typhoon',
+    type: 'Telecom and critical infrastructure espionage',
+    origin: 'China-nexus',
+    status: 'Strategic',
+    kenyaExposure: 'No Kenya-specific public victim confirmed; East African telecoms and critical infrastructure should treat the TTPs as relevant.',
+    regionalSignal: 'Monitor',
+    source: 'US / Microsoft reporting, 2024-2026',
+  },
+  {
+    name: 'MuddyWater',
+    type: 'Cyber espionage',
+    origin: 'Iran-nexus',
+    status: 'Active',
+    kenyaExposure: 'Public reporting describes targeting across Africa; Kenya and East Africa should monitor government, aviation, maritime, telecoms, and finance exposure.',
+    regionalSignal: 'Africa',
+    source: 'CISA / industry reporting',
+  },
+  {
+    name: 'Lazarus / APT38',
+    type: 'Financial theft / espionage',
+    origin: 'North Korea-nexus',
+    status: 'Persistent',
+    kenyaExposure: 'No Kenya-specific public victim confirmed; fintech, banks, crypto, and software supply-chain paths in East Africa are credible exposure areas.',
+    regionalSignal: 'Exposure',
+    source: 'Public CTI reporting, 2025-2026',
+  },
+  {
+    name: 'APT28 / Forest Blizzard',
+    type: 'Espionage / credential theft',
+    origin: 'Russia-nexus',
+    status: 'Persistent',
+    kenyaExposure: 'No Kenya-specific public victim confirmed; diplomatic, defense, NGO, and geopolitical-adjacent organizations should monitor.',
+    regionalSignal: 'Monitor',
+    source: 'Microsoft / public CTI reporting',
+  },
+  {
+    name: 'APT41',
+    type: 'Espionage and financially motivated intrusions',
+    origin: 'China-nexus',
+    status: 'Persistent',
+    kenyaExposure: 'No Kenya-specific public victim confirmed; technology, telecoms, healthcare, and government-aligned organizations remain relevant targets.',
+    regionalSignal: 'Monitor',
+    source: 'Mandiant / public CTI reporting',
+  },
+];
+
+const getRegionalSignalClass = (signal) => {
+  switch (signal) {
+    case 'Africa': return 'text-orange-300 border-orange-500/20 bg-orange-500/10';
+    case 'Exposure': return 'text-yellow-300 border-yellow-500/20 bg-yellow-500/10';
+    default: return 'text-cyan-300 border-cyan-500/20 bg-cyan-500/10';
+  }
+};
+
 const ThreatHunting = ({ onUnauth }) => {
   const [initialCache] = useState(() => readHuntingCache());
   const [activeTab, setActiveTab] = useState('workbench'); // workbench | hypotheses | baselines | campaigns | ai_assistant
@@ -906,6 +989,43 @@ const ThreatHunting = ({ onUnauth }) => {
                     ))}
                   </div>
                 )}
+              </div>
+
+              <div className="glass-panel p-5 rounded-xl border-[#1e2d3d]">
+                <div className="flex items-center justify-between border-b border-[#1e2d3d] pb-2 mb-3">
+                  <div className="flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-cyan-400" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300">Global Threat Actor Watch</span>
+                  </div>
+                  <span className="text-[9px] text-slate-500 font-mono">JUL 2026</span>
+                </div>
+
+                <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
+                  {GLOBAL_THREAT_ACTORS.map((actor) => (
+                    <div key={actor.name} className="bg-[#121b28]/60 border border-[#1e2d3d] rounded-md p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-100 truncate">{actor.name}</span>
+                            <span className={`px-2 py-0.5 rounded border text-[9px] font-bold uppercase ${getRegionalSignalClass(actor.regionalSignal)}`}>
+                              {actor.regionalSignal}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[9px] text-slate-500 font-mono">
+                            <span>{actor.origin}</span>
+                            <span>{actor.type}</span>
+                            <span>{actor.status}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <p className="mt-2 text-[10px] leading-relaxed text-slate-400">{actor.kenyaExposure}</p>
+                      <div className="mt-2 flex items-center gap-1 text-[9px] text-slate-600 font-mono">
+                        <Info className="w-3 h-3" />
+                        <span>{actor.source}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {/* Saved Query Directory */}
