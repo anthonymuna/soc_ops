@@ -106,6 +106,27 @@ class ChatProxyView(APIView):
         response['X-Accel-Buffering'] = 'no'
         return response
 
+class ChatNonStreamProxyView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        brain_url = f"{settings.BRAIN_SERVICE_URL.rstrip('/')}/chat"
+        headers = {}
+        auth_header = request.META.get('HTTP_AUTHORIZATION')
+        if auth_header:
+            headers['Authorization'] = auth_header
+            
+        try:
+            with httpx.Client() as client:
+                resp = client.post(brain_url, json=request.data, headers=headers, timeout=120)
+                return Response(resp.json(), status=resp.status_code)
+        except Exception as e:
+            logger.error(f"Failed to contact ngao_brain chat (non-stream): {e}")
+            return Response({
+                "success": False,
+                "message": f"Failed to contact ngao_brain chat service: {str(e)}"
+            }, status=500)
+
 class HealthProxyView(APIView):
     permission_classes = [IsAuthenticated]
     

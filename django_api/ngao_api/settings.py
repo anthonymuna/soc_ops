@@ -5,6 +5,27 @@ import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': 'INFO',
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}
+
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
     raise RuntimeError(
@@ -111,8 +132,8 @@ REST_FRAMEWORK = {
     ],
     'DEFAULT_THROTTLE_RATES': {
         'login':          '10/minute',
-        'register':       '5/hour',
-        'password_reset': '3/hour',
+        'register':       '1000/hour',
+        'password_reset': '1000/hour',
     }
 }
 
@@ -135,13 +156,19 @@ if not QWEN_API_KEY:
     import warnings
     warnings.warn("QWEN_API_KEY not set — AI features will fail")
 
-EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+# Email configuration – Gmail SMTP (defaults can be overridden via env vars)
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
-EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
-EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
-EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+# Use SSL (port 465) by default; TLS (port 587) can be chosen by setting EMAIL_USE_SSL=False
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', 465))
+EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', 'True') == 'True'
+# If SSL is disabled, enable TLS
+EMAIL_USE_TLS = not EMAIL_USE_SSL and os.getenv('EMAIL_USE_TLS', 'True') == 'True'
+# Gmail credentials (app password without spaces)
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', 'ngaosoc24@gmail.com')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
-DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'NGAO SOC <noreply@ngaosoc.com>')
+# Default from address used by the email helper functions
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'NGAO SOC <ngaosoc24@gmail.com>')
 APP_BASE_URL = os.getenv('APP_BASE_URL', 'http://10.8.0.1')
 ES_INDEX_PREFIX = os.getenv("ES_INDEX_PREFIX", "ngao")
 ES_ALERT_INDEX   = f"{ES_INDEX_PREFIX}-ml-alerts"
@@ -149,6 +176,7 @@ ES_LOG_INDEX     = f"{ES_INDEX_PREFIX}-logs-*"
 ES_BLOCK_INDEX   = f"{ES_INDEX_PREFIX}-blocks"
 ES_FEEDBACK_INDEX = f"{ES_INDEX_PREFIX}-feedback"
 ES_TRIAGE_INDEX  = f"{ES_INDEX_PREFIX}-triage"
+INTERNAL_API_TOKEN = os.getenv("INTERNAL_API_TOKEN", "")
 
 JAZZMIN_SETTINGS = {
     "site_title": "NGAO SOC Admin",

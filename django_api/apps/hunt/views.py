@@ -19,7 +19,7 @@ ES_HOST = os.environ.get("ES_HOST", "http://elasticsearch:9200")
 es = Elasticsearch(ES_HOST)
 
 QWEN_API_URL = os.environ.get("QWEN_API_URL", "https://10.101.7.72/v1").rstrip('/')
-QWEN_API_KEY = os.environ.get("QWEN_API_KEY", "57be7935b6f361750802cd937f3252d21ce14eab9b8acfcf9a40e53e7cf13486")
+QWEN_API_KEY = os.environ.get("QWEN_API_KEY", "")
 QWEN_MODEL   = os.environ.get("QWEN_MODEL", "qwen-military-advisor-q8_0_v2.gguf")
 
 

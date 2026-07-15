@@ -1,6 +1,35 @@
 from django.db import models
 from django.conf import settings
 
+class Asset(models.Model):
+    CRITICALITY = [
+        ('critical', 'Critical'),
+        ('high', 'High'),
+        ('medium', 'Medium'),
+        ('low', 'Low'),
+    ]
+
+    hostname = models.CharField(max_length=200, unique=True, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    os_platform = models.CharField(max_length=100, blank=True)
+    os_version = models.CharField(max_length=100, blank=True)
+    department = models.CharField(max_length=100, blank=True)
+    owner_name = models.CharField(max_length=100, blank=True)
+    owner_email = models.EmailField(blank=True)
+    criticality = models.CharField(max_length=20, choices=CRITICALITY, default='medium')
+    site = models.ForeignKey('reports.Site', on_delete=models.SET_NULL, null=True, blank=True, related_name='assets')
+    wazuh_agent_id = models.CharField(max_length=50, blank=True, db_index=True)
+    known_vulnerabilities = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True)
+    last_seen = models.DateTimeField(null=True, blank=True)
+    first_registered = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-criticality', 'hostname']
+
+    def __str__(self):
+        return f"{self.hostname} [{self.criticality}]"
+
 class AlertFeedback(models.Model):
     alert_id = models.CharField(max_length=200)
     label = models.CharField(max_length=50)

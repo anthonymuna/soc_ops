@@ -1,4 +1,5 @@
 import httpx
+import logging
 from django.conf import settings
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -7,8 +8,10 @@ from django.http import StreamingHttpResponse, JsonResponse
 from elasticsearch import Elasticsearch, NotFoundError
 import os
 from .models import AlertFeedback
+from .serializers import AssetSerializer
 
 es = Elasticsearch(settings.ES_HOST)
+logger = logging.getLogger("ngao.alerts")
 
 
 
@@ -18,11 +21,17 @@ class AlertsListView(APIView):
         minutes = int(request.GET.get('minutes', 60))
         connector = request.GET.get('connector')
         timeframe = request.GET.get('timeframe', 'live')
+        site = request.GET.get('site')
         
         must_clauses = []
 
         if connector:
             must_clauses.append({"term": {"connector.keyword": connector}})
+        if site:
+            from .models import Asset
+            agent_names = list(Asset.objects.filter(site_id=site, is_active=True).values_list("hostname", flat=True))
+            if agent_names:
+                must_clauses.append({"terms": {"agent_name.keyword": agent_names}})
 
         try:
             resp = es.search(
@@ -45,12 +54,18 @@ class RawLogsListView(APIView):
         limit = int(request.GET.get('limit', 100))
         timeframe = request.GET.get('timeframe', 'live')
         connector = request.GET.get('connector')
+        site = request.GET.get('site')
         
         must_clauses = []
 
             
         if connector:
             must_clauses.append({"term": {"connector.keyword": connector}})
+        if site:
+            from .models import Asset
+            agent_names = list(Asset.objects.filter(site_id=site, is_active=True).values_list("hostname", flat=True))
+            if agent_names:
+                must_clauses.append({"terms": {"agent_name.keyword": agent_names}})
 
         try:
             resp = es.search(
@@ -467,6 +482,85 @@ class ThreatIntelStatsView(APIView):
             "pending_count": ThreatActorProfile.objects.filter(enrichment_status__in=["pending", "enriching"]).count()
         })
 
+
+class AssetListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from .models import Asset
+        qs = Asset.objects.select_related("site").all()
+        criticality = request.query_params.get("criticality")
+        site = request.query_params.get("site")
+        search = request.query_params.get("search")
+        if criticality:
+            qs = qs.filter(criticality=criticality)
+        if site:
+            qs = qs.filter(site_id=site)
+        if search:
+            qs = qs.filter(hostname__icontains=search)
+        serializer = AssetSerializer(qs[:500], many=True)
+        return Response(serializer.data)
+
+
+class AssetCriticalityMapView(APIView):
+    permission_classes = []
+
+    def get(self, request):
+        configured_token = getattr(settings, "INTERNAL_API_TOKEN", "")
+        presented_token = request.headers.get("X-Internal-Token", "")
+        if configured_token:
+            if not presented_token or not secrets.compare_digest(configured_token, presented_token):
+                return Response({"detail": "Forbidden"}, status=403)
+        elif not request.user.is_authenticated:
+            return Response({"detail": "Authentication credentials were not provided."}, status=401)
+
+        from .models import Asset
+        return Response(dict(
+            Asset.objects.filter(is_active=True).values_list("hostname", "criticality")
+        ))
+
+
+class TriggerAssetSyncView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        try:
+            from .asset_sync import sync_assets_from_wazuh
+            sync_assets_from_wazuh()
+            return Response({"status": "success", "message": "Asset sync completed."})
+        except Exception as e:
+            logger.error(f"Manual asset sync failed: {e}", exc_info=True)
+            return Response({"error": "Asset sync failed - check server logs"}, status=500)
+
+
+class VulnerabilityIngestView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from .models import Asset
+        hostname = request.data.get("hostname")
+        vulnerabilities = request.data.get("vulnerabilities", [])
+        if not hostname:
+            return Response({"error": "hostname is required"}, status=400)
+        if not isinstance(vulnerabilities, list):
+            return Response({"error": "vulnerabilities must be a list"}, status=400)
+        try:
+            asset = Asset.objects.get(hostname=hostname)
+        except Asset.DoesNotExist:
+            return Response({"error": f"Unknown asset: {hostname}"}, status=404)
+        asset.known_vulnerabilities = vulnerabilities
+        asset.save(update_fields=["known_vulnerabilities"])
+        critical_count = sum(
+            1 for vuln in vulnerabilities
+            if str(vuln.get("severity", "")).lower() == "critical"
+        )
+        return Response({
+            "status": "ingested",
+            "hostname": hostname,
+            "vulnerability_count": len(vulnerabilities),
+            "critical_count": critical_count,
+        })
+
 from .feeds import get_threat_advisories
 
 class AdvisoryFeedView(APIView):
@@ -479,6 +573,7 @@ class AdvisoryFeedView(APIView):
             return Response({"error": "Failed to fetch advisories"}, status=500)
 
 import hashlib
+import secrets
 from datetime import datetime, timezone, timedelta
 
 def get_kenya_coords(agent_name):

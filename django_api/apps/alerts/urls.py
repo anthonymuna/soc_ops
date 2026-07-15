@@ -2,13 +2,18 @@ from django.urls import path
 from .views import (
     AlertsListView, AlertDetailView, AlertFeedbackView, AlertReportView, 
     PredictiveAnalysisView, ThreatIntelligenceView, ThreatActorDetailView, 
-    WhitelistIPView, TriggerEnrichmentView, ThreatIntelStatsView, RawLogsListView
+    WhitelistIPView, TriggerEnrichmentView, ThreatIntelStatsView, RawLogsListView,
+    AssetListView, AssetCriticalityMapView, TriggerAssetSyncView, VulnerabilityIngestView
 )
 
 urlpatterns = [
     path('', AlertsListView.as_view(), name='alerts-list'),
     path('raw-logs/', RawLogsListView.as_view(), name='raw-logs-list'),
     path('predictive-analysis/', PredictiveAnalysisView.as_view(), name='predictive-analysis'),
+    path('assets/', AssetListView.as_view(), name='asset-list'),
+    path('assets/criticality-map/', AssetCriticalityMapView.as_view(), name='asset-criticality-map'),
+    path('assets/sync/', TriggerAssetSyncView.as_view(), name='asset-sync'),
+    path('vulnerabilities/ingest/', VulnerabilityIngestView.as_view(), name='vuln-ingest'),
     path('ti/', ThreatIntelligenceView.as_view(), name='threat-intelligence'),
     path('ti/stats/', ThreatIntelStatsView.as_view(), name='threat-intel-stats'),
     path('ti/enrich/', TriggerEnrichmentView.as_view(), name='trigger-enrichment'),

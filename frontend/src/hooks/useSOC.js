@@ -20,7 +20,7 @@ export async function fetchJson(url, onUnauth) {
   return data
 }
 
-export function useSOC(refreshMs = 10000, onUnauth, selectedConnector, timeframe = 'live') {
+export function useSOC(refreshMs = 10000, onUnauth, selectedConnector, timeframe = 'live', selectedSite = '') {
   const [health,   setHealth]   = useState(null)
   const [stats,    setStats]    = useState(null)
   const [alerts,   setAlerts]   = useState([])
@@ -42,6 +42,9 @@ export function useSOC(refreshMs = 10000, onUnauth, selectedConnector, timeframe
       let alertQs = `?limit=${limit}&minutes=${minutes}&timeframe=${encodeURIComponent(timeframe)}`
       if (selectedConnector) {
         alertQs += `&connector=${encodeURIComponent(selectedConnector)}`
+      }
+      if (selectedSite) {
+        alertQs += `&site=${encodeURIComponent(selectedSite)}`
       }
 
       const [h, s, a] = await Promise.allSettled([
@@ -72,7 +75,7 @@ export function useSOC(refreshMs = 10000, onUnauth, selectedConnector, timeframe
     } catch (e) {
       setError(e.message)
     }
-  }, [onUnauth, selectedConnector, timeframe, prevTimeframe])
+  }, [onUnauth, selectedConnector, selectedSite, timeframe, prevTimeframe])
 
   useEffect(() => {
     refresh()
@@ -83,7 +86,7 @@ export function useSOC(refreshMs = 10000, onUnauth, selectedConnector, timeframe
   return { health, stats, alerts, history, error, lastTick, refresh }
 }
 
-export function useRawLogs(refreshMs = 15000, onUnauth, selectedConnector, timeframe = 'live') {
+export function useRawLogs(refreshMs = 15000, onUnauth, selectedConnector, timeframe = 'live', selectedSite = '') {
   const [logs, setLogs] = useState([])
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -102,6 +105,9 @@ export function useRawLogs(refreshMs = 15000, onUnauth, selectedConnector, timef
       if (selectedConnector) {
         qs += `&connector=${encodeURIComponent(selectedConnector)}`
       }
+      if (selectedSite) {
+        qs += `&site=${encodeURIComponent(selectedSite)}`
+      }
 
       const data = await fetchJson(`/api/alerts/raw-logs/${qs}`, onUnauth)
       setLogs(data.logs || [])
@@ -111,7 +117,7 @@ export function useRawLogs(refreshMs = 15000, onUnauth, selectedConnector, timef
     } finally {
       setLoading(false)
     }
-  }, [onUnauth, selectedConnector, timeframe, prevTimeframe])
+  }, [onUnauth, selectedConnector, selectedSite, timeframe, prevTimeframe])
 
   useEffect(() => {
     refresh()

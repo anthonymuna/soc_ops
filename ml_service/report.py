@@ -1,9 +1,12 @@
-"""Server-side PDF report generator - queries ES directly."""
+"""Server-side PDF and CSOC report generator - queries ES directly."""
 
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from fpdf import FPDF
 from elasticsearch import Elasticsearch
+import json
 import os
+import httpx
 
 # ── colours ────────────────────────────────────────────────────────────────────
 # ── colours (Professional Light Mode) ──────────────────────────────────────────
@@ -35,6 +38,235 @@ CLASS_COLOR = {
     "normal":       C_GREEN,
     "unclassified": C_DIM,
 }
+
+QWEN_API_URL = os.getenv("QWEN_API_URL", "https://10.101.7.72/v1").rstrip("/")
+QWEN_API_KEY = os.getenv("QWEN_API_KEY", "")
+QWEN_MODEL = os.getenv("QWEN_MODEL", "qwen-military-advisor-q8_0_v2.gguf")
+
+MITRE_TACTIC_MAP = {
+    "T1046": "Discovery (TA0007)",
+    "T1110": "Credential Access (TA0006)",
+    "T1110.001": "Credential Access (TA0006)",
+    "T1021": "Lateral Movement (TA0008)",
+    "T1021.002": "Lateral Movement (TA0008)",
+    "T1041": "Exfiltration (TA0010)",
+    "T1071": "Command and Control (TA0011)",
+    "T1018": "Discovery (TA0007)",
+    "T1049": "Discovery (TA0007)",
+    "T1057": "Discovery (TA0007)",
+    "T1082": "Discovery (TA0007)",
+    "T1083": "Discovery (TA0007)",
+    "T1105": "Command and Control (TA0011)",
+    "T1498": "Impact (TA0040)",
+    "T1498.001": "Impact (TA0040)",
+    "T1190": "Initial Access (TA0001)",
+    "T1048": "Exfiltration (TA0010)",
+    "T1068": "Privilege Escalation (TA0004)",
+    "T1059": "Execution (TA0002)",
+    "T1203": "Execution (TA0002)",
+    "T1499": "Impact (TA0040)",
+    "T1078": "Defense Evasion (TA0005), Persistence (TA0003)",
+}
+
+MITRE_TECHNIQUE_NAMES = {
+    "T1046": "Network Scanning",
+    "T1110": "Brute Force",
+    "T1110.001": "Password Guessing",
+    "T1021": "Lateral Movement",
+    "T1021.002": "SMB Lateral Movement",
+    "T1041": "Data Exfiltration",
+    "T1071": "C2 Beaconing",
+    "T1018": "Reconnaissance",
+    "T1049": "Network Discovery",
+    "T1057": "Process Discovery",
+    "T1082": "System Info Discovery",
+    "T1083": "File Discovery",
+    "T1105": "Tool Transfer",
+    "T1498": "Denial of Service (DoS)",
+    "T1498.001": "SYN Flood",
+    "T1190": "Exploiting Public-Facing Application",
+    "T1048": "Exfiltration Over Alternative Protocol",
+    "T1068": "Privilege Escalation",
+    "T1059": "Malicious Execution",
+    "T1203": "Exploitation for Client Execution",
+    "T1499": "Endpoint Denial of Service",
+    "T1078": "Valid Accounts",
+}
+
+
+def format_moran_dtg(dt_eat: datetime) -> str:
+    """Return DDHHMMC MMM YY, e.g. 151400C JUL 26."""
+    return f"{dt_eat.strftime('%d%H%M')}C {dt_eat.strftime('%b').upper()} {dt_eat.strftime('%y')}"
+
+
+def _extract_mitre_ids(alert: dict) -> list[str]:
+    value = alert.get("mitre_technique") or alert.get("mitre_id")
+    if not value:
+        value = alert.get("mitre_techniques") or alert.get("mitre_ids") or []
+    if isinstance(value, str):
+        return [value] if value else []
+    if isinstance(value, list):
+        return [str(item) for item in value if item]
+    return []
+
+
+def _resolve_tactic_technique(alert: dict) -> tuple[str, str]:
+    ids = _extract_mitre_ids(alert)
+    if not ids:
+        return "Unknown Tactic", "Unclassified"
+
+    tactics = []
+    techniques = []
+    for tid in ids:
+        base_tid = tid.split(".")[0]
+        tactics.append(MITRE_TACTIC_MAP.get(tid) or MITRE_TACTIC_MAP.get(base_tid) or "Unknown Tactic")
+        tech_name = MITRE_TECHNIQUE_NAMES.get(tid) or MITRE_TECHNIQUE_NAMES.get(base_tid) or tid
+        techniques.append(f"{tech_name} ({tid})")
+    return ", ".join(dict.fromkeys(tactics)), ", ".join(dict.fromkeys(techniques))
+
+
+def _safe_confidence(alert: dict) -> float:
+    try:
+        return float(alert.get("ml_rf_confidence") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _strip_json_fence(content: str) -> str:
+    content = content.strip()
+    if content.startswith("```json"):
+        content = content[7:]
+    elif content.startswith("```"):
+        content = content[3:]
+    if content.endswith("```"):
+        content = content[:-3]
+    return content.strip()
+
+
+def _fallback_csoc_narrative(alert: dict) -> dict:
+    event = alert.get("event_type") or alert.get("ml_rf_class") or "security anomaly"
+    src = alert.get("src_ip") or "unknown source"
+    dst = alert.get("dst_ip") or alert.get("agent_name") or "affected host"
+    explanation = (
+        alert.get("ml_explanation")
+        or alert.get("wazuh_description")
+        or alert.get("rule", {}).get("description")
+        or "The alert was generated from available security telemetry and requires analyst validation."
+    )
+    return {
+        "incident_title": f"{str(event).replace('_', ' ').title()} involving {src} and {dst}",
+        "incident_description": explanation,
+        "actions_taken": [
+            "Alert reviewed and correlated against available SOC telemetry.",
+            "Affected source and destination indicators recorded for follow-up.",
+            "Incident severity validated against the automated classification.",
+            "Case retained for analyst review and command reporting.",
+        ],
+        "recommendations": [
+            "Validate the affected host state and current network exposure.",
+            "Review related alerts for the same source, destination, user, or agent.",
+            "Apply containment controls where malicious activity is confirmed.",
+            "Ensure relevant systems are patched and security controls are current.",
+            "Preserve logs and evidence for follow-on investigation.",
+            "Continue monitoring for recurrence during the next reporting window.",
+        ],
+    }
+
+
+def _generate_csoc_narrative(alert: dict) -> dict:
+    if not QWEN_API_KEY:
+        return _fallback_csoc_narrative(alert)
+
+    confidence = _safe_confidence(alert)
+    grounding = (
+        f"Detection time: {alert.get('ml_detected_at', 'unknown')}\n"
+        f"Monitoring tool / connector: {alert.get('connector', 'unknown')}\n"
+        f"Affected host: {alert.get('agent_name', 'unknown')} "
+        f"({alert.get('dst_ip') or alert.get('src_ip', 'unknown')})\n"
+        f"Event type: {alert.get('event_type', 'unknown')}\n"
+        f"ML classification: {alert.get('ml_rf_class', 'unknown')} "
+        f"(confidence {confidence * 100:.1f}%)\n"
+        f"Severity: {alert.get('ml_severity', 'unknown')}\n"
+        f"Existing AI explanation on record: {alert.get('ml_explanation', 'none')}\n"
+        f"Raw description (if any): "
+        f"{alert.get('wazuh_description') or alert.get('rule', {}).get('description', 'none')}\n"
+    )
+
+    system_prompt = """You are a military CSOC analyst writing a formal incident report section for command leadership. Use the grounding data provided and do not invent technical details not supported by it.
+
+Return JSON only with exactly these keys:
+{
+  "incident_title": "one line, technical, CVE-referenced only if a CVE is identifiable from the grounding data",
+  "incident_description": "2-3 paragraphs in a formal technical register, grounded strictly in the provided data",
+  "actions_taken": ["bullet 1", "bullet 2", "bullet 3", "bullet 4"],
+  "recommendations": ["bullet 1", "bullet 2", "bullet 3", "bullet 4", "bullet 5", "bullet 6"]
+}"""
+
+    payload = {
+        "model": QWEN_MODEL,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": grounding},
+        ],
+        "max_tokens": 900,
+        "temperature": 0.2,
+    }
+
+    with httpx.Client(verify=False, timeout=45) as client:
+        response = client.post(
+            f"{QWEN_API_URL}/chat/completions",
+            headers={"Authorization": f"Bearer {QWEN_API_KEY}"},
+            json=payload,
+        )
+        response.raise_for_status()
+    content = _strip_json_fence(response.json()["choices"][0]["message"]["content"])
+    parsed = json.loads(content)
+    fallback = _fallback_csoc_narrative(alert)
+    return {
+        "incident_title": parsed.get("incident_title") or fallback["incident_title"],
+        "incident_description": parsed.get("incident_description") or fallback["incident_description"],
+        "actions_taken": (parsed.get("actions_taken") or fallback["actions_taken"])[:4],
+        "recommendations": (parsed.get("recommendations") or fallback["recommendations"])[:6],
+    }
+
+
+def build_moran_csoc_incident(alert: dict, window: str, reporting_analyst: str) -> str:
+    """Render one MORAN CSOC plaintext incident block for the email body."""
+    now_eat = datetime.now(ZoneInfo("Africa/Nairobi"))
+    salutation_word = "afternoon" if window == "2pm" else "evening"
+    tactic_str, technique_str = _resolve_tactic_technique(alert)
+    narrative = _generate_csoc_narrative(alert)
+
+    hostname = alert.get("agent_name") or "Unknown Host"
+    ip_addr = alert.get("dst_ip") or alert.get("src_ip") or "Unknown IP"
+    tool = (alert.get("connector") or "unknown").replace("_", " ").title()
+    actions = "\n".join(f"• {item}" for item in narrative["actions_taken"])
+    recommendations = "\n".join(f"• {item}" for item in narrative["recommendations"])
+
+    return f"""Good {salutation_word} Madam,
+
+MORAN CSOC Report As at: {format_moran_dtg(now_eat)}
+
+Monitoring Tool: {tool}
+
+Terrain / Affected Host: {ip_addr} ({hostname})
+
+Incident / Event: {narrative["incident_title"]}
+
+Incident Description: {narrative["incident_description"]}
+
+Tactic: {tactic_str}
+
+Technique: {technique_str}
+
+Actions Taken:
+{actions}
+
+Recommendations:
+{recommendations}
+
+Reporting Analyst: {reporting_analyst}
+"""
 
 
 class SocPDF(FPDF):
@@ -267,7 +499,7 @@ def build_incident_report(alert: dict) -> bytes:
     
     summary = (
         f"A confirmed security incident was identified on {alert.get('ml_detected_at', 'N/A')}. "
-        f"The Syndicate 4 AI engine detected an anomaly from source host {alert.get('src_ip', 'Unknown')} "
+        f"The NGAO SOC AI engine detected an anomaly from source host {alert.get('src_ip', 'Unknown')} "
         f"targeting {alert.get('dst_ip', 'Unknown')}. This event was classified as {alert.get('ml_rf_class', 'anomaly').upper()} "
         f"with an AI confidence level of {alert.get('ml_rf_confidence', 0)*100:.1f}%."
     )

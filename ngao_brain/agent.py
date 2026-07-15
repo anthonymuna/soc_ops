@@ -7,7 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from tools import ALL_TOOLS
 
 QWEN_BASE_URL = (os.getenv("QWEN_BASE_URL") or "https://10.101.7.72/v1").rstrip('/')
-QWEN_API_KEY = os.getenv("QWEN_API_KEY") or "57be7935b6f361750802cd937f3252d21ce14eab9b8acfcf9a40e53e7cf13486"
+QWEN_API_KEY = os.getenv("QWEN_API_KEY", "")
 QWEN_MODEL = os.getenv("QWEN_MODEL") or "qwen-military-advisor-q8_0_v2.gguf"
 
 # Initialize ChatOpenAI LLM pointing to the self-hosted Qwen API

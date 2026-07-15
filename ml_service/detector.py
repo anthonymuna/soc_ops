@@ -12,6 +12,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 import threading
+import time
 
 import zlib
 import json
@@ -38,6 +39,9 @@ logger = logging.getLogger("detector")
 QWEN_API_URL = os.getenv("QWEN_API_URL", "https://localhost/v1").rstrip('/')
 QWEN_API_KEY = os.getenv("QWEN_API_KEY", "")
 QWEN_MODEL = os.getenv("QWEN_MODEL", "qwen-military-advisor-q8_0_v2.gguf")
+DJANGO_API_URL = os.getenv("DJANGO_API_URL", "http://django_api:8080").rstrip("/")
+INTERNAL_API_TOKEN = os.getenv("INTERNAL_API_TOKEN", "")
+ASSET_MAP_CACHE_SECONDS = int(os.getenv("ASSET_MAP_CACHE_SECONDS", "600"))
 
 NSL_KDD_COLS = [
     "duration", "protocol_type", "service", "flag", "src_bytes", "dst_bytes",
@@ -130,6 +134,42 @@ SEV_MAP = {
     "normal": "info", "dos": "critical", "probe": "medium",
     "r2l": "high", "u2r": "critical", "unknown_anomaly": "high",
 }
+
+_asset_lookup_cache = {"loaded_at": 0.0, "data": {}}
+
+
+def _get_asset_criticality_lookup() -> dict:
+    if not INTERNAL_API_TOKEN:
+        return {}
+    now = time.time()
+    if now - _asset_lookup_cache["loaded_at"] < ASSET_MAP_CACHE_SECONDS:
+        return _asset_lookup_cache["data"]
+    try:
+        with httpx.Client(timeout=10) as client:
+            response = client.get(
+                f"{DJANGO_API_URL}/api/alerts/assets/criticality-map/",
+                headers={"X-Internal-Token": INTERNAL_API_TOKEN},
+            )
+            response.raise_for_status()
+            data = response.json()
+            if isinstance(data, dict):
+                _asset_lookup_cache["loaded_at"] = now
+                _asset_lookup_cache["data"] = data
+                return data
+    except Exception as exc:
+        logger.warning("Asset criticality lookup failed: %s", exc)
+    return _asset_lookup_cache["data"]
+
+
+def apply_asset_criticality_bump(severity: str, agent_name: str, asset_lookup: dict) -> str:
+    severity_order = ["low", "medium", "high", "critical"]
+    if severity not in severity_order:
+        return severity
+    asset_crit = asset_lookup.get(agent_name)
+    if asset_crit == "critical" and severity != "critical":
+        idx = min(severity_order.index(severity) + 1, len(severity_order) - 1)
+        return severity_order[idx]
+    return severity
 
 # Simplified IP-to-Country mapping for demonstration
 GEO_MAP = {
@@ -738,6 +778,7 @@ class AnomalyDetector:
             texts = [log_to_text(log) for log in logs]
             zs_results = self.zs_classifier.classify(texts)
 
+        asset_lookup = _get_asset_criticality_lookup()
         results = []
         for i, (log, if_pred, if_score) in enumerate(zip(logs, if_preds, if_scores)):
             # IF only counts as anomaly signal if score meaningful (eliminates near-zero noise)
@@ -781,6 +822,11 @@ class AnomalyDetector:
                     final_class, final_conf = "unknown_anomaly", 0.5
 
                 severity = _determine_severity(final_class, final_conf, if_score, is_if_anomaly)
+                severity = apply_asset_criticality_bump(
+                    severity,
+                    str(log.get("agent_name", "")),
+                    asset_lookup,
+                )
                 explanation = _explain(
                     log, X[i], if_score, label_class, label_conf,
                     live_class, live_conf, zs_label, zs_score,

@@ -205,6 +205,7 @@ services:
       - AUTH_PASSWORD=${AUTH_PASSWORD:-admin}
       - NOTIFY_WEBHOOK_URL=${NOTIFY_WEBHOOK_URL:-}
       - WHITELISTED_IPS=${WHITELISTED_IPS:-127.0.0.1}
+      - DJANGO_API_URL=http://django_api:8080
       - QWEN_API_URL=${QWEN_API_URL:-https://127.0.0.1/v1}
       - QWEN_API_KEY=${QWEN_API_KEY}
       - QWEN_MODEL=${QWEN_MODEL}
@@ -213,6 +214,7 @@ services:
       - ES_FEEDBACK_INDEX=ngao-feedback
       - ES_BLOCK_INDEX=ngao-blocks
       - ES_INDEX_PREFIX=ngao
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN}
     deploy:
       resources:
         limits:
@@ -251,14 +253,15 @@ services:
       - DJANGO_SUPERUSER_PASSWORD=${DJANGO_SUPERUSER_PASSWORD}
       - MAXMIND_ACCOUNT_ID=${MAXMIND_ACCOUNT_ID}
       - MAXMIND_LICENSE_KEY=${MAXMIND_LICENSE_KEY}
-      - EMAIL_BACKEND=${EMAIL_BACKEND}
-      - EMAIL_HOST=${EMAIL_HOST}
-      - EMAIL_PORT=${EMAIL_PORT}
-      - EMAIL_USE_TLS=${EMAIL_USE_TLS}
-      - EMAIL_HOST_USER=${EMAIL_HOST_USER}
+      - EMAIL_BACKEND=smtp
+      - EMAIL_HOST=smtp.gmail.com
+      - EMAIL_PORT=465
+      - EMAIL_USE_SSL=True
+      - EMAIL_USE_TLS=False
+      - EMAIL_HOST_USER=ngaosoc24@gmail.com
       - EMAIL_HOST_PASSWORD=${EMAIL_HOST_PASSWORD}
       - APP_BASE_URL=${APP_BASE_URL}
-      - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL}
+      - DEFAULT_FROM_EMAIL="NGAO SOC <ngaosoc24@gmail.com>"
       - QWEN_API_URL=${QWEN_API_URL:-https://127.0.0.1/v1}
       - QWEN_API_KEY=${QWEN_API_KEY}
       - QWEN_MODEL=${QWEN_MODEL}
@@ -270,6 +273,7 @@ services:
       - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}
       - TWILIO_VERIFY_SERVICE_SID=${TWILIO_VERIFY_SERVICE_SID}
       - ES_INDEX_PREFIX=ngao
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN}
     networks:
       - ngao-net
     depends_on:
@@ -345,7 +349,8 @@ services:
       - QWEN_BASE_URL=${QWEN_API_URL:-https://10.101.7.72/v1}
       - QWEN_API_KEY=${QWEN_API_KEY}
       - QWEN_MODEL=${QWEN_MODEL}
-      - ABUSEIPDB_API_KEY=${ABUSEIPDB_API_KEY:-f9632032008466540b7b0af97829e049788d2671ce4e1bd6a4d09a628c580e927ba4b6a6f8328e31}
+      - ABUSEIPDB_API_KEY=${ABUSEIPDB_API_KEY:-}
+      - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN}
     networks:
       - ngao-net
     depends_on:

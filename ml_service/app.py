@@ -77,6 +77,11 @@ class FeedbackRequest(BaseModel):
     label: str  # e.g., 'normal' or 'dos'
     comment: str | None = None
 
+class MoranRenderRequest(BaseModel):
+    window: str
+    reporting_analyst: str = "NGAO SOC Analyst"
+    alerts: list[dict]
+
 
 def _verify_token(_creds: HTTPAuthorizationCredentials = Depends(HTTPBearer(auto_error=False))) -> str:
     # Intentionally bypass authentication as Django handles it at the gateway level.
@@ -521,3 +526,59 @@ def get_incident_report(alert_id: str, _token: str = Depends(_verify_token)):
     except Exception as e:
         logger.error(f"Incident report generation failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/reports/moran-csoc/incidents")
+def get_moran_csoc_incidents(hours: int = 6, _token: str = Depends(_verify_token)):
+    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+    try:
+        resp = es.search(
+            index=ALERT_INDEX,
+            body={
+                "query": {
+                    "bool": {
+                        "must": [
+                            {"range": {"ml_detected_at": {"gte": since}}},
+                            {"terms": {"ml_severity.keyword": ["critical", "high"]}},
+                        ]
+                    }
+                },
+                "size": 100,
+                "sort": [{"ml_detected_at": {"order": "desc"}}],
+            },
+        )
+        alerts = []
+        for hit in resp["hits"]["hits"]:
+            source = hit["_source"]
+            source["_id"] = hit["_id"]
+            alerts.append(source)
+        return {"total": len(alerts), "alerts": alerts}
+    except NotFoundError:
+        return {"total": 0, "alerts": []}
+    except Exception as e:
+        logger.error(f"MORAN CSOC incident fetch failed: {e}")
+        raise HTTPException(status_code=500, detail="Failed to fetch MORAN CSOC incidents")
+
+
+@app.post("/reports/moran-csoc/render")
+def render_moran_csoc_report(req: MoranRenderRequest, _token: str = Depends(_verify_token)):
+    if req.window not in ("2pm", "8pm"):
+        raise HTTPException(status_code=400, detail="window must be '2pm' or '8pm'")
+
+    rendered = []
+    errors = []
+    for alert in req.alerts:
+        try:
+            rendered.append(report_gen.build_moran_csoc_incident(alert, req.window, req.reporting_analyst))
+        except Exception as e:
+            alert_id = alert.get("_id") or alert.get("id") or "unknown"
+            logger.error(f"MORAN CSOC render failed for {alert_id}: {e}", exc_info=True)
+            errors.append({"alert_id": alert_id, "error": "render_failed"})
+
+    separator = "\n" + ("-" * 72) + "\n\n"
+    return {
+        "incident_count": len(rendered),
+        "skipped_count": len(errors),
+        "errors": errors,
+        "body": separator.join(rendered),
+    }

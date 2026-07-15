@@ -12,3 +12,6 @@ class AlertsConfig(AppConfig):
             print("[AlertsConfig] Starting ThreatEnrichmentWorker...", flush=True)
             from .enrichment import start_worker
             start_worker()
+            print("[AlertsConfig] Starting AssetSyncWorker...", flush=True)
+            from .asset_sync import start_worker as start_asset_sync_worker
+            start_asset_sync_worker()

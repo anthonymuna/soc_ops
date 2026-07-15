@@ -8,9 +8,10 @@ export default function CriticalThreats({ alerts, connector, userProfile }) {
   const [isGenerating, setIsGenerating] = useState(false)
   const [reportData, setReportData] = useState(null)
 
-  // Filter for critical alerts (e.g. level >= 10)
+  // Filter for critical alerts (e.g. level >= 10 or ml_severity critical/high)
   const criticalAlerts = useMemo(() => {
     return alerts.filter(a => {
+      if (a.ml_severity === 'critical' || a.ml_severity === 'high') return true;
       if (connector === 'wazuh') {
         return a.rule?.level >= 10
       }
@@ -33,7 +34,7 @@ export default function CriticalThreats({ alerts, connector, userProfile }) {
 Do NOT include any markdown headers, just the text. Use "|||" as the exact delimiter.
 Alert Data: ${JSON.stringify(alert)}`
 
-      const resp = await fetch('/api/chat/', {
+      const resp = await fetch('/api/brain/chat/', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

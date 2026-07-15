@@ -93,6 +93,9 @@ class RegisterView(APIView):
     throttle_scope = 'register'
 
     def post(self, request):
+        print('RegisterView raw body:', request.body)
+        logger.debug(f"RegisterView received Content-Type: {request.content_type}")
+        logger.debug(f"RegisterView raw body: {request.body}")
         serializer = RegistrationSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
@@ -258,6 +261,9 @@ class ForgotPasswordView(APIView):
     throttle_scope = 'password_reset'
 
     def post(self, request):
+        print('ForgotPasswordView raw body:', request.body)
+        logger.debug(f"ForgotPasswordView received Content-Type: {request.content_type}")
+        logger.debug(f"ForgotPasswordView raw body: {request.body}")
         serializer = PasswordResetRequestSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)

@@ -21,6 +21,7 @@ export default function ReportGenerator({ onUnauth }) {
   const [selectedReport, setSelectedReport] = useState(null);
   const [hours, setHours] = useState(24);
   const [downloading, setDownloading] = useState(false);
+  const [moranLoading, setMoranLoading] = useState(null);
 
   // Fetch all daily reports
   const fetchReports = async (selectLatest = false) => {
@@ -77,6 +78,29 @@ export default function ReportGenerator({ onUnauth }) {
       alert(`AI Report Generation failed: ${e.message}`);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleTriggerMoran = async (window) => {
+    setMoranLoading(window);
+    const token = getToken();
+    if (!token) return;
+    try {
+      const r = await fetch('/api/reports/trigger-moran/', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ window })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'Trigger failed');
+      alert(`MORAN ${window.toUpperCase()} report triggered. Logs created: ${(data.logs_created || [data.log_id]).join(', ')}`);
+    } catch (e) {
+      alert(`MORAN report trigger failed: ${e.message}`);
+    } finally {
+      setMoranLoading(null);
     }
   };
 
@@ -241,6 +265,22 @@ export default function ReportGenerator({ onUnauth }) {
               <Brain className="w-3.5 h-3.5" />
             )}
             Compile AI Report
+          </button>
+          <button
+            onClick={() => handleTriggerMoran('2pm')}
+            disabled={moranLoading !== null}
+            className="bg-slate-900/80 hover:bg-slate-800 text-slate-300 border border-slate-700 font-bold text-xs uppercase tracking-wider px-3 py-1.5 rounded transition-all flex items-center gap-1.5 disabled:opacity-50"
+          >
+            {moranLoading === '2pm' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Shield className="w-3.5 h-3.5" />}
+            Trigger 2PM
+          </button>
+          <button
+            onClick={() => handleTriggerMoran('8pm')}
+            disabled={moranLoading !== null}
+            className="bg-slate-900/80 hover:bg-slate-800 text-slate-300 border border-slate-700 font-bold text-xs uppercase tracking-wider px-3 py-1.5 rounded transition-all flex items-center gap-1.5 disabled:opacity-50"
+          >
+            {moranLoading === '8pm' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Shield className="w-3.5 h-3.5" />}
+            Trigger 8PM
           </button>
         </div>
       </div>

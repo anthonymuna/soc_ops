@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useMemo } from 'react'
 import { 
   Shield, AlertTriangle, Database, Cpu, Search, Bell, LogOut, 
-  Settings, Layers, Map, Activity, Clock, FileText, Crosshair, ChevronDown, User as UserIcon, Brain
+  Settings, Layers, Map, Activity, Clock, FileText, Crosshair, ChevronDown, User as UserIcon, Brain, BarChart2
 } from 'lucide-react'
 import { useSOC } from './hooks/useSOC'
 import { isLoggedIn, logout, getToken, updateUserCards, getUserProfile } from './auth'
@@ -19,6 +19,8 @@ import PredictiveAnalysis from './components/PredictiveAnalysis'
 import ReportGenerator from './components/ReportGenerator'
 import SettingsView from './components/Settings'
 import ThreatMap from './components/ThreatMap'
+import AssetRegistry from './components/AssetRegistry'
+import ManagementDashboard from './components/ManagementDashboard'
 
 import InvestigationModal from './components/InvestigationModal'
 import { getAgentName, getSrcIp, getDstIp, getAlertId } from './utils/fieldExtractor'
@@ -94,13 +96,24 @@ function Dashboard({ onLogout, onUnauth }) {
   const [tab, setTab] = useState('dashboard')
   const [selectedMitreId, setSelectedMitreId] = useState(null)
   const [selectedConnector, setSelectedConnector] = useState('wazuh')
+  const [selectedSite, setSelectedSite] = useState('')
+  const [sites, setSites] = useState([])
   const timeframe = 'all_time'
   const [rawLogSearchTerm, setRawLogSearchTerm] = useState('')
-  const { health, stats, alerts, history, error, lastTick } = useSOC(10000, onUnauth, selectedConnector, timeframe)
+  const { health, stats, alerts, history, error, lastTick } = useSOC(10000, onUnauth, selectedConnector, timeframe, selectedSite)
   const [alertFilter, setAlertFilter] = useState('all')
   const [savedAlerts, setSavedAlerts] = useState(new Set())
   const [selectedIncidentDetails, setSelectedIncidentDetails] = useState(null)
   const userProfile = getUserProfile()
+
+  useEffect(() => {
+    const token = getToken()
+    if (!token) return
+    fetch('/api/reports/sites/', { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => r.ok ? r.json() : [])
+      .then(setSites)
+      .catch(() => setSites([]))
+  }, [])
   
   const getDisplayName = () => {
     if (!userProfile) return 'SOC Analyst'
@@ -217,7 +230,9 @@ function Dashboard({ onLogout, onUnauth }) {
             { id: 'predictive_analysis', icon: <Brain className="w-4 h-4" />, label: 'Predictive Analysis' },
             { id: 'threat_intel', icon: <Activity className="w-4 h-4" />, label: 'Threat Intel' },
             { id: 'hunt', icon: <Crosshair className="w-4 h-4" />, label: 'Hunt' },
-            { id: 'reports', icon: <FileText className="w-4 h-4" />, label: 'Reports' }
+            { id: 'assets', icon: <Database className="w-4 h-4" />, label: 'Assets' },
+            { id: 'reports', icon: <FileText className="w-4 h-4" />, label: 'Reports' },
+            { id: 'management', icon: <BarChart2 className="w-4 h-4" />, label: 'Management' }
           ].map(t => (
             <button
               key={t.id}
@@ -258,6 +273,15 @@ function Dashboard({ onLogout, onUnauth }) {
               ))}
             </div>
           </div>
+
+          <select
+            value={selectedSite}
+            onChange={(e) => setSelectedSite(e.target.value)}
+            className="bg-[#151c2b] border border-slate-800 rounded-md px-3 py-1.5 text-[10px] text-cyan-400 font-bold uppercase tracking-widest outline-none"
+          >
+            <option value="">All Sites</option>
+            {sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
+          </select>
 
 
           <div className="flex items-center gap-3 pl-4 border-l border-slate-700/50">
@@ -536,6 +560,14 @@ function Dashboard({ onLogout, onUnauth }) {
             <ReportGenerator onUnauth={onUnauth} />
           )}
 
+          {tab === 'assets' && (
+            <AssetRegistry onUnauth={onUnauth} />
+          )}
+
+          {tab === 'management' && (
+            <ManagementDashboard onUnauth={onUnauth} />
+          )}
+
           {tab === 'map' && (
             <ThreatMap />
           )}
@@ -546,7 +578,7 @@ function Dashboard({ onLogout, onUnauth }) {
             <SettingsView onUnauth={onUnauth} />
           )}
 
-          {tab !== 'dashboard' && tab !== 'incidents' && tab !== 'raw_logs' && tab !== 'map' && tab !== 'alerts' && tab !== 'threat_intel' && tab !== 'hunt' && tab !== 'predictive_analysis' && tab !== 'reports' && tab !== 'settings' && (
+          {tab !== 'dashboard' && tab !== 'incidents' && tab !== 'raw_logs' && tab !== 'map' && tab !== 'alerts' && tab !== 'threat_intel' && tab !== 'hunt' && tab !== 'predictive_analysis' && tab !== 'reports' && tab !== 'assets' && tab !== 'management' && tab !== 'settings' && (
             <div className="flex items-center justify-center h-full text-slate-500 text-sm uppercase tracking-widest font-bold">
               {tab} view under construction
             </div>
