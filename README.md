@@ -1,4 +1,4 @@
-# SYNDICATE 4 — AI-Based Cyber Threat Detection
+# NGAO SOC — AI-Based Cyber Threat Detection
 
 Defensive SOC system that detects network intrusions using machine learning, simulates real attacks using Atomic Red Team, and visualizes everything on a live dashboard.
 
