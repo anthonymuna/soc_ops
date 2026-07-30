@@ -95,3 +95,10 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
         except DjangoValidationError as e:
             raise serializers.ValidationError({"password": list(e.messages)})
         return data
+
+class PasswordResetCodeSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.RegexField(
+        r'^\d{6}$',
+        error_messages={'invalid': 'Enter the 6-digit code from your email.'},
+    )

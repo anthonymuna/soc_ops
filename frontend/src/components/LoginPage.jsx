@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react'
 import { Shield, Lock, User, AlertCircle, Cpu, Mail, Phone, QrCode, KeyRound, ArrowLeft, CheckCircle, XCircle } from 'lucide-react'
 import QRCode from 'react-qr-code'
-import { loginStep1, loginStep2, requestOTP, register, forgotPassword, validateResetToken, resetPassword } from '../auth'
+import { loginStep1, loginStep2, requestOTP, register, forgotPassword, validateResetToken, verifyPasswordResetCode, resetPassword } from '../auth'
 
 export default function LoginPage({ onLogin }) {
-  const [view, setView] = useState('login') // 'login', 'register', '2fa', 'register_success', 'forgot', 'reset'
+  const [view, setView] = useState('login') // login, register, 2fa, register_success, forgot, verify_reset, reset
   
   // Login State
   const [role, setRole] = useState('user')
@@ -28,6 +28,7 @@ export default function LoginPage({ onLogin }) {
   // Forgot Password State
   const [resetIdentifier, setResetIdentifier] = useState('')
   const [resetToken, setResetToken] = useState('')
+  const [resetCode, setResetCode] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [resendCooldown, setResendCooldown] = useState(0)
@@ -104,8 +105,45 @@ export default function LoginPage({ onLogin }) {
     try {
       const result = await forgotPassword(resetIdentifier)
       setSuccess(result.message)
+      setResetCode('')
+      setResendCooldown(60)
+      setView('verify_reset')
     } catch (err) {
       setError(err.message || 'Request failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleVerifyResetCode(e) {
+    e.preventDefault()
+    setError('')
+    setSuccess('')
+    setLoading(true)
+    try {
+      const result = await verifyPasswordResetCode(resetIdentifier, resetCode)
+      setResetToken(result.token)
+      setSuccess(result.message)
+      setView('reset')
+    } catch (err) {
+      setError(err.message || 'Invalid or expired code')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleResendResetCode() {
+    if (resendCooldown > 0) return
+    setError('')
+    setSuccess('')
+    setLoading(true)
+    try {
+      const result = await forgotPassword(resetIdentifier)
+      setSuccess(result.message)
+      setResetCode('')
+      setResendCooldown(60)
+    } catch (err) {
+      setError(err.message || 'Could not resend code')
     } finally {
       setLoading(false)
     }
@@ -127,7 +165,7 @@ export default function LoginPage({ onLogin }) {
       setResetToken('')
       setNewPassword('')
       setConfirmNewPassword('')
-      setView('login')
+      onLogin()
       
       // Clear URL params
       const url = new URL(window.location)
@@ -505,7 +543,7 @@ export default function LoginPage({ onLogin }) {
                 <KeyRound className="w-4 h-4" /> Password Recovery
               </h2>
               <p className="text-xs text-slate-400 mb-6">
-                Enter your registered email address to receive a password reset link.
+                Enter your registered email address to receive a 6-digit code and QR code via Gmail.
               </p>
               <form onSubmit={handleForgotRequest} className="space-y-5">
                 <div>
@@ -519,12 +557,42 @@ export default function LoginPage({ onLogin }) {
                 </div>
                 <button type="submit" disabled={loading}
                         className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
-                  {loading ? 'Sending...' : 'Send Reset Link'}
+                  {loading ? 'Sending...' : 'Send Reset Code'}
                 </button>
               </form>
               <div className="mt-4 text-center">
                 <button onClick={() => { setError(''); setSuccess(''); setView('login') }} className="text-xs text-slate-400 hover:text-slate-300 transition-colors flex items-center justify-center gap-1 mx-auto">
                   <ArrowLeft className="w-3 h-3" /> Back to Login
+                </button>
+              </div>
+            </>
+          )}
+
+          {/* VERIFY RESET CODE VIEW */}
+          {view === 'verify_reset' && (
+            <>
+              <h2 className="text-sm font-semibold text-amber-400 uppercase tracking-widest mb-2 flex items-center gap-2">
+                <QrCode className="w-4 h-4" /> Verify Reset Code
+              </h2>
+              <p className="text-xs text-slate-400 mb-6">
+                Enter the 6-digit code sent to {resetIdentifier}. It expires in 30 minutes.
+              </p>
+              <form onSubmit={handleVerifyResetCode} className="space-y-5">
+                <input type="text" inputMode="numeric" autoComplete="one-time-code"
+                       value={resetCode} onChange={e => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                       required pattern="\d{6}" maxLength={6}
+                       className="w-full bg-black/40 border border-amber-500/20 rounded-lg px-3 py-3 text-center text-xl tracking-[0.5em] font-mono text-cyan-100 focus:outline-none focus:border-amber-400"
+                       placeholder="000000" />
+                <button type="submit" disabled={loading || resetCode.length !== 6}
+                        className="w-full bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors">
+                  {loading ? 'Verifying...' : 'Verify Code'}
+                </button>
+              </form>
+              <div className="mt-4 flex items-center justify-between">
+                <button onClick={() => setView('forgot')} className="text-xs text-slate-400 hover:text-slate-300">Change email</button>
+                <button onClick={handleResendResetCode} disabled={loading || resendCooldown > 0}
+                        className="text-xs text-amber-400 hover:text-amber-300 disabled:text-slate-600">
+                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
                 </button>
               </div>
             </>

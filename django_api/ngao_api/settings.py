@@ -134,6 +134,7 @@ REST_FRAMEWORK = {
         'login':          '10/minute',
         'register':       '1000/hour',
         'password_reset': '1000/hour',
+        'password_reset_verify': '10/minute',
     }
 }
 
@@ -173,6 +174,7 @@ EMAIL_USE_TLS = not EMAIL_USE_SSL and env_bool('EMAIL_USE_TLS', True)
 # Gmail credentials (app password without spaces)
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', 'ngaosoc24@gmail.com')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', 15))
 # Default from address used by the email helper functions
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'NGAO SOC <ngaosoc24@gmail.com>')
 APP_BASE_URL = os.getenv('APP_BASE_URL', 'http://10.8.0.1')

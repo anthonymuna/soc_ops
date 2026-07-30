@@ -146,6 +146,24 @@ Base URL: `http://<server-ip>:8000`
 
 ## Quick Start
 
+### Gmail SMTP for password recovery
+
+Password recovery emails use Gmail SMTP with TLS. Create a Google App Password
+for the sender account (do not use the normal Gmail password), then configure:
+
+```env
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_SSL=False
+EMAIL_USE_TLS=True
+EMAIL_HOST_USER=your-account@gmail.com
+EMAIL_HOST_PASSWORD=your-16-character-app-password
+DEFAULT_FROM_EMAIL=NGAO SOC <your-account@gmail.com>
+```
+
+Restart `django_api` after changing the environment. Reset codes and their QR
+representations expire after 30 minutes and are invalidated after use.
+
 ```bash
 # Clone and enter project
 cd ngao_soc/

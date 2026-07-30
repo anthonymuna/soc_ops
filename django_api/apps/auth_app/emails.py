@@ -3,6 +3,9 @@ NGAO SOC email sending functions.
 All emails use plain text + HTML multipart format.
 """
 import logging
+from io import BytesIO
+from email.mime.image import MIMEImage
+import qrcode
 from django.core.mail import EmailMultiAlternatives
 from django.conf import settings
 
@@ -180,7 +183,7 @@ This is an automated message — do not reply.
         return False
 
 
-def send_password_reset_email(user, reset_token: str):
+def _send_legacy_password_reset_email(user, reset_token: str):
     """
     Send password reset link to user's email.
     Link points to the VPN-accessible frontend reset page.
@@ -360,4 +363,51 @@ This is an automated message — do not reply.
         return True
     except Exception as e:
         logger.error(f"Failed to send password reset email to {user.email}: {e}")
+        return False
+
+
+def send_password_reset_email(user, reset_code: str):
+    """Send a single-use, 30-minute reset code and inline QR via Gmail SMTP."""
+    display_name = user.name or user.service_number
+    subject = "NGAO SOC - Password Reset Code"
+    text_body = f"""Hello {display_name},
+
+A password reset was requested for your NGAO SOC account.
+
+Your verification code is: {reset_code}
+
+This code expires in 30 minutes and can be used once. Return to the login page,
+enter this code, then choose your new password. If you did not request this,
+ignore this email.
+"""
+    html_body = f"""<!doctype html><html><body style="background:#060a10;padding:32px;font-family:Arial,sans-serif">
+<div style="max-width:520px;margin:auto;background:#0d1520;border:1px solid #1e2d3d;border-radius:12px;padding:32px;text-align:center;color:#94a3b8">
+<h1 style="color:#00e5ff;letter-spacing:2px">NGAO SOC</h1>
+<h2 style="color:#e2e8f0">Password reset verification</h2>
+<p>Hello <strong style="color:#e2e8f0">{display_name}</strong>. Enter this code on the password recovery page:</p>
+<div style="font-size:32px;letter-spacing:10px;color:#f59e0b;font-weight:bold;margin:24px">{reset_code}</div>
+<img src="cid:reset_qr" width="200" height="200" alt="Reset code QR" style="background:white;padding:8px;border-radius:8px">
+<p style="color:#ef4444"><strong>Expires in 30 minutes.</strong> The code is single-use.</p>
+<p style="font-size:12px;color:#475569">If you did not request this reset, ignore this email.</p>
+</div></body></html>"""
+
+    try:
+        msg = EmailMultiAlternatives(
+            subject=subject,
+            body=text_body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[user.email],
+        )
+        msg.attach_alternative(html_body, "text/html")
+        qr_buffer = BytesIO()
+        qrcode.make(reset_code).save(qr_buffer, format='PNG')
+        qr_image = MIMEImage(qr_buffer.getvalue(), _subtype='png')
+        qr_image.add_header('Content-ID', '<reset_qr>')
+        qr_image.add_header('Content-Disposition', 'inline', filename='reset-code.png')
+        msg.attach(qr_image)
+        msg.send(fail_silently=False)
+        logger.info(f"Password reset code sent to {user.email}")
+        return True
+    except Exception as e:
+        logger.error(f"Failed to send password reset code to {user.email}: {e}")
         return False

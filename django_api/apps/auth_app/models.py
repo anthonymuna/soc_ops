@@ -92,12 +92,16 @@ class PasswordResetToken(models.Model):
         if not self.token:
             self.token = secrets.token_urlsafe(48)
         if not self.expires_at:
-            self.expires_at = timezone.now() + timedelta(hours=2)
+            self.expires_at = timezone.now() + timedelta(minutes=30)
         super().save(*args, **kwargs)
 
     @property
     def is_valid(self):
         return not self.is_used and self.expires_at > timezone.now()
+
+    @property
+    def is_verified(self):
+        return self.is_valid and self.token.startswith('V')
 
     def __str__(self):
         return f"ResetToken({self.user.service_number}, expires={self.expires_at}, used={self.is_used})"

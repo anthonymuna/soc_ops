@@ -61,7 +61,9 @@ def admin_sso_form(request):
         ''', status=403)
     return redirect('/admin/')
 
-import uuid
+import secrets
+import hashlib
+import hmac
 from rest_framework_simplejwt.tokens import RefreshToken
 from .serializers import RegistrationSerializer, LoginSerializer, Verify2FASerializer
 from .otp import (
@@ -71,17 +73,17 @@ from .otp import (
 )
 from .models import SOCUser, PasswordResetToken
 from django.utils import timezone
-from django.contrib.auth.hashers import make_password, check_password
-import random
-from datetime import timedelta
-from django.core.exceptions import ValidationError
-from .validators import validate_password_complexity
-
 import logging
 from django.conf import settings
 from .emails import send_registration_confirmation, send_password_reset_email
 
 logger = logging.getLogger("ngao.auth")
+
+def _reset_code_digest(user, code):
+    payload = f"{user.pk}:{user.email.lower()}:{code}".encode()
+    return 'C' + hmac.new(
+        settings.SECRET_KEY.encode(), payload, hashlib.sha256
+    ).hexdigest()[:63]
 
 class RegisterView(APIView):
     """
@@ -258,7 +260,10 @@ class LoginStep2View(APIView):
                 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-from .serializers import PasswordResetRequestSerializer, PasswordResetConfirmSerializer
+from .serializers import (
+    PasswordResetRequestSerializer, PasswordResetConfirmSerializer,
+    PasswordResetCodeSerializer,
+)
 
 class ForgotPasswordView(APIView):
     permission_classes = []
@@ -274,9 +279,8 @@ class ForgotPasswordView(APIView):
 
         GENERIC_RESPONSE = Response({
             "message": (
-                "If an account with that email exists, a password reset link "
-                "has been sent. Check your inbox and ensure you are connected "
-                "to the NGAO SOC VPN before clicking the link."
+                "If an account with that email exists, a 6-digit reset code "
+                "and QR code have been sent. The code expires in 30 minutes."
             )
         }, status=200)
 
@@ -291,10 +295,14 @@ class ForgotPasswordView(APIView):
             is_used=False
         ).update(is_used=True)
 
-        token_obj = PasswordResetToken(user=user)
+        reset_code = f"{secrets.randbelow(1_000_000):06d}"
+        token_obj = PasswordResetToken(
+            user=user,
+            token=_reset_code_digest(user, reset_code),
+        )
         token_obj.save()
 
-        email_sent = send_password_reset_email(user, token_obj.token)
+        email_sent = send_password_reset_email(user, reset_code)
         if not email_sent:
             return Response({
                 "error": (
@@ -309,6 +317,36 @@ class ForgotPasswordView(APIView):
         )
 
         return GENERIC_RESPONSE
+
+class VerifyPasswordResetCodeView(APIView):
+    permission_classes = []
+    throttle_scope = 'password_reset_verify'
+
+    def post(self, request):
+        serializer = PasswordResetCodeSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
+
+        email = serializer.validated_data['email'].lower()
+        code = serializer.validated_data['code']
+        token_obj = PasswordResetToken.objects.select_related('user').filter(
+            user__email__iexact=email,
+            is_used=False,
+        ).order_by('-created_at').first()
+
+        if not token_obj or not token_obj.is_valid:
+            return Response({"error": "Invalid or expired code. Request a new one."}, status=400)
+
+        expected = _reset_code_digest(token_obj.user, code)
+        if not hmac.compare_digest(token_obj.token, expected):
+            return Response({"error": "Invalid or expired code. Request a new one."}, status=400)
+
+        token_obj.token = 'V' + secrets.token_urlsafe(47)[:63]
+        token_obj.save(update_fields=['token'])
+        return Response({
+            "message": "Code verified. You can now set a new password.",
+            "token": token_obj.token,
+        })
 
 class ResetPasswordView(APIView):
     permission_classes = []
@@ -331,10 +369,9 @@ class ResetPasswordView(APIView):
                 status=400
             )
 
-        if not token_obj.is_valid:
+        if not token_obj.is_verified:
             return Response(
-                {"error": "This reset link has expired or already been used. "
-                          "Please request a new one."},
+                {"error": "This reset request is expired, used, or has not been verified."},
                 status=400
             )
 
@@ -356,8 +393,12 @@ class ResetPasswordView(APIView):
 
         logger.info(f"Password reset completed for {user.service_number}")
 
+        refresh = RefreshToken.for_user(user)
         return Response({
-            "message": "Password reset successful. You can now log in with your new password."
+            "message": "Password reset successful. You are now logged in.",
+            "refresh": str(refresh),
+            "access": str(refresh.access_token),
+            "user": SOCUserSerializer(user).data,
         }, status=200)
 
 class ValidateResetTokenView(APIView):
@@ -370,7 +411,7 @@ class ValidateResetTokenView(APIView):
 
         try:
             token_obj = PasswordResetToken.objects.get(token=token_str)
-            if token_obj.is_valid:
+            if token_obj.is_verified:
                 return Response({
                     "valid": True,
                     "service_number": token_obj.user.service_number,

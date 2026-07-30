@@ -105,7 +105,7 @@ services:
       CLUSTER_ID: LelM2dIFQkiUFvXCEcqRWA
     volumes:
       - ./kafka/entrypoint.sh:/entrypoint.sh
-    command: /entrypoint.sh
+    command: ["/bin/bash", "/entrypoint.sh"]
     deploy:
       resources:
         limits:

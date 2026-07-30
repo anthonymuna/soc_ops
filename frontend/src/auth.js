@@ -138,6 +138,17 @@ export async function validateResetToken(token) {
   return await r.json().catch(() => ({ valid: false, error: 'Network error' }))
 }
 
+export async function verifyPasswordResetCode(email, code) {
+  const r = await fetch('/api/auth/forgot-password/verify/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, code }),
+  })
+  const data = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(data.error || data.detail || 'Code verification failed')
+  return data
+}
+
 export async function resetPassword(token, password, password2) {
   const r = await fetch('/api/auth/reset-password/', {
     method: 'POST',
@@ -146,5 +157,7 @@ export async function resetPassword(token, password, password2) {
   })
   const data = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(data.error || data.detail || 'Reset failed')
+  if (data.access) setToken(data.access)
+  if (data.user) sessionStorage.setItem('s4_user', JSON.stringify(data.user))
   return data
 }
