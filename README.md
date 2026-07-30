@@ -2,6 +2,8 @@
 
 Defensive SOC system that detects network intrusions using machine learning, simulates real attacks using Atomic Red Team, and visualizes everything on a live dashboard.
 
+> **User documentation:** Read the [NGAO SOC User Guide](docs/USER_GUIDE.md) for account setup, feature-by-feature instructions, operational workflows, troubleshooting, and screenshots.
+
 ---
 
 ## How It Works
