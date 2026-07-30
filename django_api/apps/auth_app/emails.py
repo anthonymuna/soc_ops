@@ -5,9 +5,11 @@ All emails use plain text + HTML multipart format.
 import logging
 from io import BytesIO
 from email.mime.image import MIMEImage
+from pathlib import Path
 import qrcode
 from django.core.mail import EmailMultiAlternatives
 from django.conf import settings
+from django.utils.html import escape
 
 logger = logging.getLogger("ngao.email")
 
@@ -369,6 +371,7 @@ This is an automated message — do not reply.
 def send_password_reset_email(user, reset_code: str):
     """Send a single-use, 30-minute reset code and inline QR via Gmail SMTP."""
     display_name = user.name or user.service_number
+    safe_display_name = escape(display_name)
     subject = "NGAO SOC - Password Reset Code"
     text_body = f"""Hello {display_name},
 
@@ -380,16 +383,42 @@ This code expires in 30 minutes and can be used once. Return to the login page,
 enter this code, then choose your new password. If you did not request this,
 ignore this email.
 """
-    html_body = f"""<!doctype html><html><body style="background:#060a10;padding:32px;font-family:Arial,sans-serif">
-<div style="max-width:520px;margin:auto;background:#0d1520;border:1px solid #1e2d3d;border-radius:12px;padding:32px;text-align:center;color:#94a3b8">
-<h1 style="color:#00e5ff;letter-spacing:2px">NGAO SOC</h1>
-<h2 style="color:#e2e8f0">Password reset verification</h2>
-<p>Hello <strong style="color:#e2e8f0">{display_name}</strong>. Enter this code on the password recovery page:</p>
-<div style="font-size:32px;letter-spacing:10px;color:#f59e0b;font-weight:bold;margin:24px">{reset_code}</div>
-<img src="cid:reset_qr" width="200" height="200" alt="Reset code QR" style="background:white;padding:8px;border-radius:8px">
-<p style="color:#ef4444"><strong>Expires in 30 minutes.</strong> The code is single-use.</p>
-<p style="font-size:12px;color:#475569">If you did not request this reset, ignore this email.</p>
-</div></body></html>"""
+    html_body = f"""<!doctype html>
+<html lang="en"><body style="margin:0;padding:0;background:#020617;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#020617">
+<tr><td align="center" style="padding:36px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background:#071426;border:1px solid #164e63;border-radius:18px;overflow:hidden">
+  <tr><td align="center" style="padding:32px 32px 26px;background:#081a2f;border-bottom:2px solid #06b6d4">
+    <img src="cid:ngao_logo" width="88" height="88" alt="NGAO SOC" style="display:block;width:88px;height:88px;object-fit:contain;background:#ffffff;border-radius:16px;border:2px solid #22d3ee">
+    <div style="margin-top:16px;color:#22d3ee;font-size:24px;font-weight:800;letter-spacing:4px">NGAO SOC</div>
+    <div style="margin-top:7px;color:#67e8f9;font-size:11px;font-weight:700;letter-spacing:3px;text-transform:uppercase">Security Operations Center</div>
+  </td></tr>
+  <tr><td style="padding:34px 38px;color:#94a3b8">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      <tr><td width="54" valign="top"><div style="width:42px;height:42px;line-height:42px;text-align:center;border-radius:12px;background:#083344;border:1px solid #0891b2;color:#22d3ee;font-size:23px">&#128737;</div></td>
+      <td><div style="color:#e2e8f0;font-size:20px;font-weight:700">Password reset verification</div>
+      <div style="margin-top:5px;color:#64748b;font-size:12px">Secure identity confirmation required</div></td></tr>
+    </table>
+    <p style="margin:26px 0 10px;color:#cbd5e1;font-size:14px;line-height:1.7">Hello <strong style="color:#ffffff">{safe_display_name}</strong>,</p>
+    <p style="margin:0 0 22px;color:#94a3b8;font-size:14px;line-height:1.7">A password reset was requested for your NGAO SOC account. Enter the verification code below on the password recovery screen.</p>
+    <div style="background:#0f2137;border:1px solid #a16207;border-radius:14px;padding:23px 12px;text-align:center">
+      <div style="color:#fbbf24;font-size:36px;line-height:1;font-weight:800;letter-spacing:12px;padding-left:12px">{reset_code}</div>
+      <div style="margin-top:12px;color:#d97706;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase">Verification code</div>
+    </div>
+    <div style="text-align:center;padding:25px 0 20px">
+      <div style="color:#67e8f9;font-size:12px;margin-bottom:12px">Or scan the secure QR code</div>
+      <img src="cid:reset_qr" width="190" height="190" alt="Password reset QR code" style="display:inline-block;width:190px;height:190px;background:#ffffff;padding:10px;border-radius:12px;border:3px solid #06b6d4">
+    </div>
+    <div style="background:#2b1018;border:1px solid #dc2626;border-radius:12px;padding:16px 18px;color:#fca5a5;font-size:13px;line-height:1.6">
+      <strong style="color:#f87171">&#9201; Expires in 30 minutes</strong><br>This code is single-use. Request a new code if it expires.
+    </div>
+    <p style="margin:22px 0 0;color:#64748b;font-size:12px;line-height:1.7">If you did not request a password reset, ignore this message. Your password will remain unchanged.</p>
+  </td></tr>
+  <tr><td align="center" style="padding:20px 30px;background:#040d1a;border-top:1px solid #164e63;color:#475569;font-size:10px;line-height:1.7;letter-spacing:1px">
+    AUTOMATED SECURITY MESSAGE &nbsp;|&nbsp; NGAO SOC<br>Do not share your verification code with anyone.
+  </td></tr>
+</table>
+</td></tr></table></body></html>"""
 
     try:
         msg = EmailMultiAlternatives(
@@ -399,6 +428,12 @@ ignore this email.
             to=[user.email],
         )
         msg.attach_alternative(html_body, "text/html")
+        logo_path = Path('/app/logo.jpeg')
+        if logo_path.exists():
+            logo_image = MIMEImage(logo_path.read_bytes(), _subtype='jpeg')
+            logo_image.add_header('Content-ID', '<ngao_logo>')
+            logo_image.add_header('Content-Disposition', 'inline', filename='ngao-soc-logo.jpeg')
+            msg.attach(logo_image)
         qr_buffer = BytesIO()
         qrcode.make(reset_code).save(qr_buffer, format='PNG')
         qr_image = MIMEImage(qr_buffer.getvalue(), _subtype='png')

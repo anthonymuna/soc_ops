@@ -240,6 +240,8 @@ services:
   django_api:
     build: ./django_api
     container_name: ngao-django
+    volumes:
+      - ./logo.jpeg:/app/logo.jpeg:ro
     ports:
       - "8088:8080"
     environment:
@@ -409,5 +411,3 @@ volumes:
     driver: local
   pgdata:
     driver: local
-
-
