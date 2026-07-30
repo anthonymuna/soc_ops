@@ -1,0 +1,2 @@
+# Dependency used by build_user_guide.py
+markdown2==2.5.4
