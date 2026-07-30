@@ -50,10 +50,10 @@ export default function InvestigationModal({ alert, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#030712]/80 backdrop-blur-md transition-opacity">
-      <div className="relative w-full max-w-4xl bg-[#0c1322] border border-slate-700 rounded-xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative w-full max-w-4xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-3rem)] bg-[#0c1322] border border-slate-700 rounded-xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className={`flex items-center justify-between px-6 py-4 border-b border-slate-700/50 ${sevStyle.bg}`}>
+        <div className={`flex items-start justify-between gap-3 px-4 sm:px-6 py-4 border-b border-slate-700/50 ${sevStyle.bg}`}>
           <div className="flex items-center gap-3">
             <ShieldAlert className={`w-6 h-6 ${sevStyle.text}`} />
             <div>
@@ -77,7 +77,7 @@ export default function InvestigationModal({ alert, onClose }) {
         </div>
 
         {/* Content Body */}
-        <div className="overflow-y-auto p-6 space-y-6 max-h-[75vh]">
+        <div className="overflow-y-auto p-3 sm:p-6 space-y-4 sm:space-y-6">
           
           {/* Executive Summary / Explanation */}
           <section className="bg-slate-800/20 border border-slate-700/50 rounded-lg p-5">
@@ -100,7 +100,7 @@ export default function InvestigationModal({ alert, onClose }) {
                 <Server className="w-4 h-4" /> Origin & Target
               </h3>
               
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="bg-[#111827] p-3 rounded border border-slate-800">
                   <div className="text-[10px] text-slate-500 uppercase font-bold mb-1">Agent / Host</div>
                   <div className="text-sm text-slate-200 font-mono break-all">{agentName}</div>
@@ -152,7 +152,7 @@ export default function InvestigationModal({ alert, onClose }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="bg-[#111827] p-3 rounded border border-slate-800">
                   <div className="flex items-center gap-2 text-[10px] text-slate-500 uppercase font-bold mb-1">
                     <FileCode className="w-3 h-3" /> Affected File

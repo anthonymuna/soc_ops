@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useMemo } from 'react'
 import { 
   Shield, AlertTriangle, Database, Cpu, Search, Bell, LogOut, 
-  Settings, Layers, Map, Activity, Clock, FileText, Crosshair, ChevronDown, User as UserIcon, Brain, BarChart2
+  Settings, Layers, Map, Activity, Clock, FileText, Crosshair, ChevronDown, User as UserIcon, Brain, BarChart2, Menu, X
 } from 'lucide-react'
 import { useSOC } from './hooks/useSOC'
 import { isLoggedIn, logout, getToken, updateUserCards, getUserProfile, refreshUserProfile } from './auth'
@@ -194,10 +194,12 @@ export default function App() {
 }
 
 function DashboardLogoSwitcher({ currentView, onSwitchView, compact = false }) {
+  const [open, setOpen] = useState(false)
   return (
     <div className="relative group">
       <button
         type="button"
+        onClick={() => setOpen(v => !v)}
         className="flex items-center gap-3 rounded-lg p-1.5 hover:bg-slate-800/60 transition-colors"
         title="Switch dashboard view"
       >
@@ -211,7 +213,7 @@ function DashboardLogoSwitcher({ currentView, onSwitchView, compact = false }) {
         <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
       </button>
 
-      <div className="absolute left-0 top-full mt-2 w-56 bg-[#0e1522] border border-slate-700/80 rounded-lg shadow-xl hidden group-hover:block z-50 overflow-hidden">
+      <div className={`absolute left-0 top-full mt-2 w-56 max-w-[calc(100vw-1rem)] bg-[#0e1522] border border-slate-700/80 rounded-lg shadow-xl z-50 overflow-hidden ${open ? 'block' : 'hidden group-hover:block'}`}>
         {[
           { id: 'executive', label: 'Executive Dashboard' },
           { id: 'analyst', label: 'Analyst Dashboard' },
@@ -219,7 +221,7 @@ function DashboardLogoSwitcher({ currentView, onSwitchView, compact = false }) {
           <button
             key={item.id}
             type="button"
-            onClick={() => onSwitchView(item.id)}
+            onClick={() => { onSwitchView(item.id); setOpen(false) }}
             className={`w-full text-left px-3 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${
               currentView === item.id ? 'bg-cyan-500/10 text-cyan-400' : 'text-slate-400 hover:bg-[#151c2b] hover:text-slate-100'
             }`}
@@ -239,7 +241,7 @@ function ExecutiveShell({ onLogout, onUnauth, userProfile, currentView, onSwitch
 
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100 font-sans">
-      <header className="h-16 bg-[#0e1522] border-b border-slate-800 flex items-center justify-between px-6">
+      <header className="min-h-16 bg-[#0e1522] border-b border-slate-800 flex items-center justify-between gap-3 px-3 sm:px-6 py-2">
         <DashboardLogoSwitcher currentView={currentView} onSwitchView={onSwitchView} />
 
         <div className="flex items-center gap-4">
@@ -252,12 +254,12 @@ function ExecutiveShell({ onLogout, onUnauth, userProfile, currentView, onSwitch
             className="flex items-center gap-2 px-3 py-2 rounded-md border border-slate-700 text-xs font-bold uppercase tracking-widest text-slate-300 hover:text-rose-300 hover:border-rose-500/50"
           >
             <LogOut className="w-4 h-4" />
-            Logout
+            <span className="hidden sm:inline">Logout</span>
           </button>
         </div>
       </header>
 
-      <main className="p-6 max-w-7xl mx-auto">
+      <main className="p-3 sm:p-4 lg:p-6 max-w-7xl mx-auto overflow-x-hidden">
         <ExecutiveDashboard onUnauth={onUnauth} />
       </main>
     </div>
@@ -266,6 +268,7 @@ function ExecutiveShell({ onLogout, onUnauth, userProfile, currentView, onSwitch
 
 function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentView = 'analyst', onSwitchView }) {
   const [tab, setTab] = useState('dashboard')
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [selectedMitreId, setSelectedMitreId] = useState(null)
   const [selectedConnector, setSelectedConnector] = useState('wazuh')
   const [selectedSite, setSelectedSite] = useState('')
@@ -277,6 +280,17 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
   const [savedAlerts, setSavedAlerts] = useState(new Set())
   const [selectedIncidentDetails, setSelectedIncidentDetails] = useState(null)
   const userProfile = getUserProfile()
+  const navigationTabs = [
+    { id: 'dashboard', icon: <Layers className="w-4 h-4" />, label: 'Dashboard' },
+    { id: 'incidents', icon: <AlertTriangle className="w-4 h-4" />, label: 'Incidents' },
+    { id: 'critical_threats', icon: <Shield className="w-4 h-4" />, label: 'Critical Threats' },
+    { id: 'predictive_analysis', icon: <Brain className="w-4 h-4" />, label: 'Predictive Analysis' },
+    { id: 'threat_intel', icon: <Activity className="w-4 h-4" />, label: 'Threat Intel' },
+    { id: 'hunt', icon: <Crosshair className="w-4 h-4" />, label: 'Hunt' },
+    { id: 'assets', icon: <Database className="w-4 h-4" />, label: 'Assets' },
+    { id: 'reports', icon: <FileText className="w-4 h-4" />, label: 'Reports' },
+    { id: 'management', icon: <BarChart2 className="w-4 h-4" />, label: 'Management' },
+  ]
 
   useEffect(() => {
     const token = getToken()
@@ -381,9 +395,9 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
   }, [alerts, savedAlerts, tab, handleSaveIncident]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#090d16] text-slate-100 font-sans">
+    <div className="min-h-screen flex flex-col bg-[#090d16] text-slate-100 font-sans overflow-x-hidden">
       {/* Top Header */}
-      <header className="h-16 bg-[#0e1522] border-b border-slate-800 flex items-center justify-between px-6 shrink-0 z-50">
+      <header className="relative min-h-16 bg-[#0e1522] border-b border-slate-800 flex items-center justify-between gap-2 px-3 sm:px-6 py-2 shrink-0 z-50">
         
         {/* Left: Brand */}
         {canSwitchDashboards ? (
@@ -398,18 +412,8 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
         )}
 
         {/* Center: Tabs */}
-        <div className="hidden md:flex items-center gap-6">
-          {[
-            { id: 'dashboard', icon: <Layers className="w-4 h-4" />, label: 'Dashboard' },
-            { id: 'incidents', icon: <AlertTriangle className="w-4 h-4" />, label: 'Incidents' },
-            { id: 'critical_threats', icon: <Shield className="w-4 h-4" />, label: 'Critical Threats' },
-            { id: 'predictive_analysis', icon: <Brain className="w-4 h-4" />, label: 'Predictive Analysis' },
-            { id: 'threat_intel', icon: <Activity className="w-4 h-4" />, label: 'Threat Intel' },
-            { id: 'hunt', icon: <Crosshair className="w-4 h-4" />, label: 'Hunt' },
-            { id: 'assets', icon: <Database className="w-4 h-4" />, label: 'Assets' },
-            { id: 'reports', icon: <FileText className="w-4 h-4" />, label: 'Reports' },
-            { id: 'management', icon: <BarChart2 className="w-4 h-4" />, label: 'Management' }
-          ].map(t => (
+        <div className="hidden 2xl:flex items-center gap-4">
+          {navigationTabs.map(t => (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
@@ -426,9 +430,9 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
         </div>
 
         {/* Right: Controls & Profile */}
-        <div className="flex items-center gap-5">
+        <div className="flex items-center gap-2 lg:gap-4 min-w-0">
           {/* Connector Selector */}
-          <div className="flex items-center gap-2 bg-[#151c2b] border border-slate-800 rounded-md px-3 py-1.5 cursor-pointer relative group">
+          <div className="hidden lg:flex items-center gap-2 bg-[#151c2b] border border-slate-800 rounded-md px-3 py-1.5 cursor-pointer relative group">
             <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
               Connector: <span className="text-cyan-400">{CONNECTORS.find(c => c.id === selectedConnector)?.label}</span>
             </span>
@@ -453,14 +457,14 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
           <select
             value={selectedSite}
             onChange={(e) => setSelectedSite(e.target.value)}
-            className="bg-[#151c2b] border border-slate-800 rounded-md px-3 py-1.5 text-[10px] text-cyan-400 font-bold uppercase tracking-widest outline-none"
+            className="hidden xl:block max-w-36 bg-[#151c2b] border border-slate-800 rounded-md px-3 py-1.5 text-[10px] text-cyan-400 font-bold uppercase tracking-widest outline-none"
           >
             <option value="">All Sites</option>
             {sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
           </select>
 
 
-          <div className="flex items-center gap-3 pl-4 border-l border-slate-700/50">
+          <div className="hidden sm:flex items-center gap-3 lg:pl-4 lg:border-l border-slate-700/50">
             <div className="w-8 h-8 rounded-full bg-slate-700 flex items-center justify-center text-slate-300">
               <UserIcon className="w-4 h-4" />
             </div>
@@ -469,14 +473,40 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
               <span className="text-[9px] text-slate-500 font-mono">Tier-1 • {new Date().toLocaleTimeString('en-US', { hour12: false })}</span>
             </div>
           </div>
+          <button type="button" onClick={() => setMobileNavOpen(v => !v)}
+                  className="2xl:hidden w-10 h-10 inline-flex items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/50"
+                  aria-label="Toggle navigation" aria-expanded={mobileNavOpen}>
+            {mobileNavOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
         </div>
+
+        {mobileNavOpen && (
+          <div className="absolute top-full inset-x-0 2xl:hidden bg-[#0e1522] border-b border-slate-700 shadow-2xl p-3 sm:p-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+              {navigationTabs.map(t => (
+                <button key={t.id} onClick={() => { setTab(t.id); setMobileNavOpen(false) }}
+                        className={`flex items-center gap-2 rounded-lg px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wider ${tab === t.id ? 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/30' : 'bg-slate-900/50 text-slate-400 border border-slate-800'}`}>
+                  {t.icon}<span>{t.label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 lg:hidden">
+              <select value={selectedConnector} onChange={e => setSelectedConnector(e.target.value)} className="responsive-control">
+                {CONNECTORS.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
+              <select value={selectedSite} onChange={e => setSelectedSite(e.target.value)} className="responsive-control xl:hidden">
+                <option value="">All Sites</option>{sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
+              </select>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Main Body */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex min-w-0 overflow-hidden">
         
         {/* Thin Sidebar */}
-        <aside className="w-16 bg-[#0e1522] border-r border-slate-800 flex flex-col items-center py-6 shrink-0 z-40 justify-between">
+        <aside className="hidden sm:flex w-16 bg-[#0e1522] border-r border-slate-800 flex-col items-center py-6 shrink-0 z-40 justify-between">
           <div className="space-y-6">
             {[
               { id: 'dashboard', icon: <Layers className="w-5 h-5" /> },
@@ -500,7 +530,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
         </aside>
 
         {/* Content Area */}
-        <main className="flex-1 p-6 overflow-y-auto bg-[#090d16]">
+        <main className="flex-1 min-w-0 p-3 pb-24 sm:p-4 sm:pb-4 lg:p-6 overflow-y-auto overflow-x-hidden bg-[#090d16]">
           {error && (
             <div className="mb-4 bg-rose-950/20 border border-rose-500/20 rounded-lg text-rose-400 text-xs px-4 py-2.5">
               Connection error: {error}
@@ -508,7 +538,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
           )}
 
           {tab === 'dashboard' && (
-            <div className="grid grid-cols-12 gap-6 h-full auto-rows-max">
+            <div className="grid grid-cols-12 gap-3 sm:gap-4 lg:gap-6 auto-rows-max">
               
               {/* TOP ROW */}
               
@@ -539,7 +569,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
 
               {/* Threat Landscape Graph (6 cols) */}
               <div className="col-span-12 lg:col-span-6 glass-panel p-5 rounded-xl border-slate-800 flex flex-col">
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                   <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-[0.2em]">Threat Landscape & Anomalies</h3>
                   <div className="flex items-center gap-2 bg-[#151c2b] border border-slate-800 rounded px-2 py-1 cursor-pointer">
                     <span className="text-[9px] text-slate-400">Period: <span className="text-slate-200">Last 24 Hours</span></span>
@@ -552,19 +582,19 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
               </div>
 
               {/* Live Incident Feed (3 cols) */}
-              <div className="col-span-12 lg:col-span-3 glass-panel p-0 rounded-xl border-slate-800 overflow-hidden flex flex-col h-[330px]">
+              <div className="col-span-12 lg:col-span-3 glass-panel p-0 rounded-xl border-slate-800 overflow-hidden flex flex-col h-[300px] sm:h-[330px]">
                 <AlertFeed alerts={alerts} filter={alertFilter} onFilterChange={setAlertFilter} />
               </div>
 
               {/* BOTTOM ROW */}
               
               {/* Detailed Mitre Heatmap (6 cols) */}
-              <div className="col-span-12 lg:col-span-6 h-[400px]">
+              <div className="col-span-12 lg:col-span-6 min-h-[340px] sm:h-[400px]">
                 <MitreHeatmap history={alerts} selectedMitreId={selectedMitreId} onSelectMitreId={setSelectedMitreId} />
               </div>
 
               {/* MITRE Filtered Events (3 cols) */}
-              <div className="col-span-12 lg:col-span-3 h-[400px]">
+              <div className="col-span-12 lg:col-span-3 min-h-[340px] sm:h-[400px]">
                 <MitreFilteredEvents 
                   selectedMitreId={selectedMitreId} 
                   onClearFilter={() => setSelectedMitreId(null)} 
@@ -573,7 +603,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
               </div>
 
               {/* Triage Queue (3 cols) */}
-              <div className="col-span-12 lg:col-span-3 h-[400px] overflow-hidden">
+              <div className="col-span-12 lg:col-span-3 min-h-[340px] sm:h-[400px] overflow-hidden">
                 <TriageQueue onUnauth={onUnauth} />
               </div>
 
@@ -582,12 +612,12 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
 
           {(tab === 'incidents' || tab === 'alerts') && (
             <div className="space-y-6 h-full flex flex-col">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-xl font-bold text-slate-100 uppercase tracking-wider">Discovered Threats & Anomalies</h2>
                   <p className="text-xs text-slate-500 mt-1">Real-time alerts generated by Machine Learning detectors and SIEM integrations.</p>
                 </div>
-                <div className="flex items-center gap-2 bg-[#151c2b] border border-slate-800 rounded px-3 py-1.5 cursor-pointer">
+                <div className="flex items-center gap-2 bg-[#151c2b] border border-slate-800 rounded px-3 py-1.5 cursor-pointer w-full sm:w-auto">
                   <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Filter Severity:</span>
                   <select 
                     value={alertFilter} 
@@ -603,7 +633,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
                 </div>
               </div>
               
-              <div className="flex-1 glass-panel p-6 rounded-xl border-slate-800 overflow-y-auto">
+              <div className="flex-1 glass-panel p-3 sm:p-4 lg:p-6 rounded-xl border-slate-800 overflow-y-auto">
                 <div className="grid grid-cols-12 gap-6 h-full">
                   <div className="col-span-12 lg:col-span-8 flex flex-col h-full">
                     {/* Active Threats List */}
@@ -630,7 +660,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
                                   <AlertTriangle className="w-5 h-5" />
                                 </div>
                                 <div className="space-y-1">
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-xs font-mono font-bold text-slate-400">{a.mitre_id || 'T1059'}</span>
                                     <span className="text-sm font-semibold text-slate-100">{a.event_type || 'Anomaly Detection'}</span>
                                     <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider font-mono ${
@@ -641,7 +671,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
                                     }`}>{sev}</span>
                                   </div>
                                   <p className="text-xs text-slate-400 leading-relaxed font-mono">{a.explanation || a.message || 'Anomaly detected in system logstream.'}</p>
-                                  <div className="flex items-center gap-4 text-xs font-bold text-slate-500 uppercase tracking-widest mt-2">
+                                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider sm:tracking-widest mt-2">
                                     <span>Source IP: <span className="text-slate-300 font-mono">{getSrcIp(a) || 'N/A'}</span></span>
                                     {getDstIp(a) && <span>Dest IP: <span className="text-slate-300 font-mono">{getDstIp(a)}</span></span>}
                                     <span>Agent: <span className="text-slate-300 font-mono">{getAgentName(a)}</span></span>
@@ -761,6 +791,13 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
           )}
         </main>
       </div>
+
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-50 h-16 bg-[#0e1522]/95 backdrop-blur border-t border-slate-800 flex items-center justify-around px-2 safe-bottom">
+        {[{ id: 'dashboard', icon: <Layers className="w-5 h-5" />, label: 'Home' }, { id: 'incidents', icon: <AlertTriangle className="w-5 h-5" />, label: 'Alerts' }, { id: 'map', icon: <Map className="w-5 h-5" />, label: 'Map' }, { id: 'settings', icon: <Settings className="w-5 h-5" />, label: 'Settings' }].map(item => (
+          <button key={item.id} onClick={() => setTab(item.id)} className={`flex min-w-14 flex-col items-center gap-1 text-[9px] uppercase tracking-wider ${tab === item.id ? 'text-cyan-400' : 'text-slate-500'}`}>{item.icon}<span>{item.label}</span></button>
+        ))}
+        <button onClick={onLogout} className="flex min-w-14 flex-col items-center gap-1 text-[9px] uppercase tracking-wider text-rose-400"><LogOut className="w-5 h-5" /><span>Logout</span></button>
+      </nav>
 
       {/* Floating ChatPanel (Langchain AI) */}
       <ChatPanel onUnauth={onUnauth} />

@@ -48,7 +48,7 @@ export default function ManagementDashboard({ onUnauth }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Metric label="Health Score" value={`${summary.health_score}/100`} />
         <Metric label="7-Day Incidents" value={summary.recent_incidents} />
         <Metric label="Trend Delta" value={summary.trend_delta > 0 ? `+${summary.trend_delta}` : summary.trend_delta} />
@@ -67,7 +67,7 @@ export default function ManagementDashboard({ onUnauth }) {
           <div className="flex items-center gap-2 mb-4 text-cyan-400"><Building2 className="w-4 h-4" /><h2 className="text-sm font-bold uppercase">Branch Comparison</h2></div>
           <div className="space-y-2">
             {summary.sites.map(site => (
-              <div key={site.id} className="grid grid-cols-3 gap-3 text-sm border-b border-slate-800 py-2">
+              <div key={site.id} className="grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3 text-sm border-b border-slate-800 py-2">
                 <span className="text-slate-200">{site.name}</span>
                 <span className="text-slate-400">{site.asset_count} assets</span>
                 <span className="text-amber-400">{site.incident_count} incidents</span>

@@ -97,21 +97,21 @@ export default function PredictiveAnalysis({ onUnauth }) {
   const selectedReport = reports.find(r => r.id === selectedReportId);
 
   return (
-    <div className="glass-panel p-8 rounded-xl border border-slate-800/80 bg-[#0d1520]/80 shadow-xl min-h-[500px]">
-      <div className="flex justify-between items-center mb-6 border-b border-slate-800 pb-4">
+    <div className="glass-panel p-4 sm:p-6 lg:p-8 rounded-xl border border-slate-800/80 bg-[#0d1520]/80 shadow-xl min-h-[500px]">
+      <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4 mb-6 border-b border-slate-800 pb-4">
         <h2 className="text-lg font-bold text-slate-100 uppercase tracking-widest flex items-center gap-2.5">
           <Brain className="w-5 h-5 text-cyan-400" />
           Predictive Threat Analysis
         </h2>
         
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
           {reports.length > 0 && (
-            <div className="flex items-center gap-2 bg-slate-900/60 border border-slate-800 rounded-md px-3 py-1.5">
+            <div className="flex items-center gap-2 bg-slate-900/60 border border-slate-800 rounded-md px-3 py-2 flex-1">
               <Calendar className="w-4 h-4 text-slate-400" />
               <select 
                 value={selectedReportId || ''}
                 onChange={(e) => setSelectedReportId(Number(e.target.value))}
-                className="bg-transparent text-slate-300 text-xs font-mono outline-none border-none cursor-pointer"
+                className="bg-transparent text-slate-300 text-xs font-mono outline-none border-none cursor-pointer flex-1 min-w-0"
               >
                 {reports.map(r => (
                   <option key={r.id} value={r.id} className="bg-slate-900">

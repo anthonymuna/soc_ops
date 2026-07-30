@@ -235,7 +235,7 @@ const ThreatIntelligence = ({ onUnauth }) => {
     <div className="flex flex-col min-h-screen bg-[#090d16] text-slate-100 font-sans space-y-6">
       
       {/* Header Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 lg:gap-6">
         <div className="glass-panel p-5 rounded-xl border-slate-800 flex items-center justify-between">
           <div>
             <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Total Tracked IPs</h4>
@@ -481,7 +481,7 @@ const ThreatIntelligence = ({ onUnauth }) => {
               )}
 
               {/* Feed Intel Blocks (Grid) */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                 
                 {/* MaxMind details */}
                 <div className="bg-[#121824]/30 border border-slate-800 rounded-lg p-4 space-y-3">

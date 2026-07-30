@@ -190,7 +190,7 @@ export default function TriageQueue({ onUnauth }) {
                 </p>
 
                 {/* Meta details */}
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[10px] text-slate-500 border-t border-soc-border/30 pt-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-[10px] text-slate-500 border-t border-soc-border/30 pt-2.5">
                   <div>
                     <span className="text-slate-600 block">AI Confidence</span>
                     <div className="flex items-center gap-1.5 mt-0.5">

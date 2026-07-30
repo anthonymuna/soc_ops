@@ -174,10 +174,10 @@ export default function ReportGenerator({ onUnauth }) {
     }));
 
     return (
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 border-b border-slate-800 pb-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 mb-8 border-b border-slate-800 pb-8">
         
         {/* Timeline Chart */}
-        <div className="col-span-1 md:col-span-2 bg-[#0d1520] border border-slate-800/80 p-4 rounded-xl">
+        <div className="col-span-1 lg:col-span-2 bg-[#0d1520] border border-slate-800/80 p-3 sm:p-4 rounded-xl">
           <div className="flex items-center gap-2 mb-4 text-cyan-400">
             <BarChart2 className="w-4 h-4" />
             <h3 className="text-xs font-bold uppercase tracking-widest">Anomaly Detection Timeline</h3>

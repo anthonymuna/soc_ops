@@ -135,7 +135,7 @@ export default function Settings({ onUnauth }) {
               <div className="glass-panel p-6 rounded-xl border border-slate-800/80 bg-[#0d1520]/80">
                 <h2 className="text-sm font-bold uppercase tracking-widest text-slate-300 border-b border-slate-800 pb-3 mb-6">Interface Theme</h2>
                 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   
                   {/* Dark Mode Option */}
                   <button
@@ -273,7 +273,7 @@ export default function Settings({ onUnauth }) {
               <div className="glass-panel p-6 rounded-xl border border-slate-800/80 bg-[#0d1520]/80">
                 <h2 className="text-sm font-bold uppercase tracking-widest text-slate-300 border-b border-slate-800 pb-3 mb-6">NGAO SOC Platform Details</h2>
                 
-                <div className="grid grid-cols-2 gap-y-4 gap-x-8 text-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8 text-sm">
                   <div>
                     <span className="text-slate-500 font-mono text-xs block mb-1">Platform Version</span>
                     <span className="font-bold text-slate-200">v1.2.4 (NGAO SOC)</span>

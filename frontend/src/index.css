@@ -40,6 +40,37 @@ body {
   transition: background-color 0.2s, color 0.2s;
 }
 
+html, body, #root {
+  width: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
+}
+
+*, *::before, *::after { min-width: 0; }
+img, svg, canvas, video { max-width: 100%; }
+button, input, select, textarea { max-width: 100%; }
+
+.responsive-control {
+  width: 100%;
+  border: 1px solid #1e293b;
+  border-radius: .5rem;
+  background: #151c2b;
+  color: #67e8f9;
+  padding: .75rem;
+  font-size: .75rem;
+  outline: none;
+}
+
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+
+@media (max-width: 640px) {
+  .glass-panel { border-radius: .75rem; }
+  .prose { font-size: .875rem; overflow-wrap: anywhere; }
+  table { min-width: 42rem; }
+  h1 { font-size: 1.125rem; line-height: 1.4; }
+  h2 { font-size: 1rem; line-height: 1.4; }
+}
+
 html:not(.dark) body {
   color: #0f172a;
 }

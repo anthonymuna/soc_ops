@@ -244,7 +244,7 @@ export default function ChatPanel({ onUnauth }) {
       {/* Floating Toggle Button */}
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 p-4 rounded-full bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 text-white shadow-lg shadow-cyan-500/20 transition-all hover:scale-105 active:scale-95 z-40 border border-cyan-400/25 flex items-center justify-center"
+        className="fixed bottom-20 sm:bottom-6 right-3 sm:right-6 p-3 sm:p-4 rounded-full bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 text-white shadow-lg shadow-cyan-500/20 transition-all hover:scale-105 active:scale-95 z-40 border border-cyan-400/25 flex items-center justify-center"
         title="AI Assistant Chat"
       >
         <MessageSquare className="w-6 h-6" />

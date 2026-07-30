@@ -64,7 +64,7 @@ export default function AssetRegistry({ onUnauth }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
         <div className="flex items-center gap-3">
           <Database className="w-6 h-6 text-cyan-400" />
           <div>
@@ -72,7 +72,7 @@ export default function AssetRegistry({ onUnauth }) {
             <p className="text-xs text-slate-500">Wazuh-backed inventory with site and criticality context.</p>
           </div>
         </div>
-        <button onClick={syncAssets} disabled={loading} className="bg-cyan-500 text-slate-950 px-4 py-2 rounded text-xs font-bold uppercase flex items-center gap-2 disabled:opacity-50">
+        <button onClick={syncAssets} disabled={loading} className="w-full sm:w-auto justify-center bg-cyan-500 text-slate-950 px-4 py-2 rounded text-xs font-bold uppercase flex items-center gap-2 disabled:opacity-50">
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Sync Wazuh
         </button>
       </div>
@@ -85,18 +85,18 @@ export default function AssetRegistry({ onUnauth }) {
 
       <div className="glass-panel rounded-xl border border-slate-800 p-4">
         <div className="flex flex-wrap gap-3 mb-4">
-          <div className="flex items-center gap-2 bg-slate-900/60 border border-slate-800 rounded px-3 py-2">
+          <div className="w-full sm:w-auto flex items-center gap-2 bg-slate-900/60 border border-slate-800 rounded px-3 py-2">
             <Search className="w-4 h-4 text-slate-500" />
-            <input value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => e.key === 'Enter' && loadAssets()} placeholder="Search hostname" className="bg-transparent outline-none text-sm" />
+            <input value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => e.key === 'Enter' && loadAssets()} placeholder="Search hostname" className="w-full bg-transparent outline-none text-sm" />
           </div>
-          <select value={criticality} onChange={e => setCriticality(e.target.value)} className="bg-slate-900 border border-slate-800 rounded px-3 py-2 text-sm">
+          <select value={criticality} onChange={e => setCriticality(e.target.value)} className="flex-1 sm:flex-none bg-slate-900 border border-slate-800 rounded px-3 py-2 text-sm">
             <option value="">All criticalities</option>
             <option value="critical">Critical</option>
             <option value="high">High</option>
             <option value="medium">Medium</option>
             <option value="low">Low</option>
           </select>
-          <select value={site} onChange={e => setSite(e.target.value)} className="bg-slate-900 border border-slate-800 rounded px-3 py-2 text-sm">
+          <select value={site} onChange={e => setSite(e.target.value)} className="flex-1 sm:flex-none bg-slate-900 border border-slate-800 rounded px-3 py-2 text-sm">
             <option value="">All sites</option>
             {sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>

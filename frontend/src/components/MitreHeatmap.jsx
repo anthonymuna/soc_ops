@@ -80,22 +80,22 @@ export default function MitreHeatmap({ history, selectedMitreId, onSelectMitreId
   });
 
   return (
-    <div className="glass-panel p-5 flex flex-col h-full border-slate-800 rounded-xl relative overflow-hidden">
+    <div className="glass-panel p-3 sm:p-5 flex flex-col h-full border-slate-800 rounded-xl relative overflow-hidden">
       <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-teal-500/0 via-teal-400 to-teal-500/0 opacity-50"></div>
       
-      <div className="flex items-center justify-between mb-6 border-b border-slate-800/40 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 sm:mb-6 border-b border-slate-800/40 pb-4">
         <div className="text-xs font-semibold text-slate-300 uppercase tracking-[0.2em] flex items-center gap-2">
           <span>MITRE ATT&CK FRAMEWORK COVERAGE</span>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="w-48 h-1 bg-slate-800 rounded-full overflow-hidden relative">
+        <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="flex-1 sm:w-48 h-1 bg-slate-800 rounded-full overflow-hidden relative">
             <div className="absolute top-0 left-0 h-full bg-gradient-to-r from-cyan-600 to-teal-400 w-[70%] drop-shadow-[0_0_8px_rgba(45,212,191,0.8)]"></div>
           </div>
           <span className="text-[10px] text-slate-400 font-mono">70% Covered</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-8 gap-2 h-full">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2 h-full overflow-y-auto">
         {columns.map(tactic => (
           <div key={tactic.id} className="flex flex-col h-full border border-slate-800/50 rounded-lg overflow-hidden bg-[#0c1322]">
             <div 
