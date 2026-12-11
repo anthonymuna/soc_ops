@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { getToken } from '../auth'
+import CommandBrief from './CommandBrief'
 
 const POLL_MS = 60000
 
@@ -137,6 +138,7 @@ export default function ExecutiveDashboard({ onUnauth }) {
 
   return (
     <div className="space-y-6">
+      <CommandBrief onUnauth={onUnauth} />
       {error && (
         <div className="border border-rose-500/30 bg-rose-500/10 text-rose-300 rounded-lg p-3 text-sm">
           {error}
