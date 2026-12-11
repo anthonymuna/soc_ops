@@ -70,11 +70,9 @@ class AlertsListView(APIView):
 
         if connector:
             must_clauses.append({"term": {"connector.keyword": connector}})
-        if site:
-            from .models import Asset
-            agent_names = list(Asset.objects.filter(site_id=site, is_active=True).values_list("hostname", flat=True))
-            if agent_names:
-                must_clauses.append({"terms": {"agent_name.keyword": agent_names}})
+        site_clause = _site_clause(site)
+        if site_clause:
+            must_clauses.append(site_clause)
 
         try:
             resp = es.search(
@@ -105,11 +103,9 @@ class RawLogsListView(APIView):
             
         if connector:
             must_clauses.append({"term": {"connector.keyword": connector}})
-        if site:
-            from .models import Asset
-            agent_names = list(Asset.objects.filter(site_id=site, is_active=True).values_list("hostname", flat=True))
-            if agent_names:
-                must_clauses.append({"terms": {"agent_name.keyword": agent_names}})
+        site_clause = _site_clause(site)
+        if site_clause:
+            must_clauses.append(site_clause)
 
         try:
             resp = es.search(
@@ -228,6 +224,7 @@ class MLProxyView(APIView):
                     data['wazuh_connected'] = check_host('wazuh_connector')
                     data['fortisiem_connected'] = check_host('fortisiem_connector')
                     data['umbrella_connected'] = check_host('umbrella_connector')
+                    data['collector_connected'] = check_host('ngao_collector')
                     data['django_connected'] = True
                     data['status'] = 'ok' if r.status_code == 200 else 'error'
                     return Response(data, status=200)
@@ -243,6 +240,7 @@ class MLProxyView(APIView):
                     "wazuh_connected": check_host('wazuh_connector'),
                     "fortisiem_connected": check_host('fortisiem_connector'),
                     "umbrella_connected": check_host('umbrella_connector'),
+                    "collector_connected": check_host('ngao_collector'),
                     "django_connected": True
                 }, status=200)
             return Response({"error": str(e)}, status=500)
@@ -618,6 +616,7 @@ class ExecutiveDashboardView(APIView):
             },
             "top_threat_actors": top_actors_data,
             "connector_health": connector_health,
+            "correlation_campaigns": _recent_campaigns(limit=8),
         })
 
     def _get_connector_health(self):
@@ -625,7 +624,7 @@ class ExecutiveDashboardView(APIView):
         from django.utils.dateparse import parse_datetime
         from django.utils import timezone
 
-        connectors = ["wazuh", "fortisiem", "umbrella"]
+        connectors = ["wazuh", "fortisiem", "umbrella", "collector"]
         health = {}
         for connector in connectors:
             try:
@@ -780,3 +779,141 @@ class MapDataView(APIView):
         except Exception as e:
             logger.error(f"Failed to fetch OSINT map data: {e}")
             return Response({"agents": [], "vectors": []})
+
+
+
+def _site_keys(site):
+    keys = {str(site)} if site else set()
+    if not site:
+        return None, []
+    from apps.reports.models import Site
+    from .models import Asset
+
+    site_obj = None
+    qs = Site.objects.filter(is_active=True)
+    if str(site).isdigit():
+        site_obj = qs.filter(id=int(site)).first()
+    if site_obj is None:
+        site_obj = qs.filter(name__iexact=str(site)).first()
+    if site_obj:
+        keys.add(str(site_obj.id))
+        keys.add(site_obj.name)
+        agent_names = list(
+            Asset.objects.filter(site=site_obj, is_active=True).values_list("hostname", flat=True)
+        )
+    elif str(site).isdigit():
+        agent_names = list(
+            Asset.objects.filter(site_id=int(site), is_active=True).values_list("hostname", flat=True)
+        )
+    else:
+        agent_names = []
+    return keys, agent_names
+
+
+def _site_clause(site):
+    """Match logs stamped with the site name/id, or agents registered to that site."""
+    if not site:
+        return None
+    keys, agent_names = _site_keys(site)
+    should = [{"terms": {"site_id.keyword": list(keys)}}]
+    if agent_names:
+        should.append({"terms": {"agent_name.keyword": agent_names}})
+    return {"bool": {"should": should, "minimum_should_match": 1}}
+
+
+def _recent_campaigns(limit=20):
+    index = getattr(settings, "ES_CAMPAIGN_INDEX", "ngao-campaigns")
+    try:
+        resp = es.search(
+            index=index,
+            body={
+                "query": {"match_all": {}},
+                "size": limit,
+                "sort": [{"event_count": {"order": "desc"}}],
+            },
+        )
+        rows = [hit["_source"] for hit in resp["hits"]["hits"]]
+    except Exception as exc:
+        logger.warning("Campaign query failed: %s", exc)
+        return []
+    ips = [row.get("src_ip") for row in rows if row.get("src_ip")]
+    profiles = {}
+    if ips:
+        from .models import ThreatActorProfile
+        for actor in ThreatActorProfile.objects.filter(ip_address__in=ips):
+            profiles[actor.ip_address] = actor
+    for row in rows:
+        actor = profiles.get(row.get("src_ip"))
+        if not actor:
+            continue
+        row["threat_level"] = actor.threat_level
+        row["attacker_type"] = actor.attacker_type
+        row["known_campaign"] = actor.campaign_name
+        row["composite_score"] = actor.composite_threat_score
+    return rows
+
+
+class CampaignsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        limit = int(request.GET.get("limit", 50))
+        return Response({"campaigns": _recent_campaigns(limit=limit)})
+
+
+class WazuhAgentsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        index = getattr(settings, "ES_AGENT_INDEX", "ngao-wazuh-agents")
+        site = request.GET.get("site")
+        try:
+            resp = es.search(
+                index=index,
+                body={
+                    "query": {"match_all": {}},
+                    "size": 500,
+                    "sort": [{"@timestamp": {"order": "desc"}}],
+                },
+            )
+            agents = [hit["_source"] for hit in resp["hits"]["hits"]]
+        except Exception as exc:
+            logger.warning("Wazuh agent status query failed: %s", exc)
+            agents = []
+        if site:
+            keys, _names = _site_keys(site)
+            agents = [agent for agent in agents if str(agent.get("site_id") or "") in keys]
+        return Response({"total": len(agents), "agents": agents})
+
+
+class ThreatIndicatorListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from .models import ThreatIndicator
+        limit = int(request.GET.get("limit", 100))
+        rows = ThreatIndicator.objects.all()[:limit]
+        return Response({
+            "total": ThreatIndicator.objects.count(),
+            "indicators": [
+                {
+                    "stix_id": row.stix_id,
+                    "indicator_type": row.indicator_type,
+                    "name": row.name,
+                    "pattern": row.pattern,
+                    "value": row.value,
+                    "source": row.source,
+                    "valid_from": row.valid_from,
+                    "ingested_at": row.ingested_at,
+                }
+                for row in rows
+            ],
+        })
+
+
+class TaxiiIngestView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from .taxii import ingest_taxii
+        return Response(ingest_taxii())
