@@ -118,6 +118,7 @@ EVENT_TYPE_MAP = {
     "port_scan": 10, "brute_force": 11, "lateral_movement": 12,
     "data_exfil": 13, "c2_beacon": 14, "recon": 15, "privesc": 16,
     "syscheck": 17, "rootcheck": 18, "sca": 19, "localfile": 20,
+    "syslog": 21, "file_tail": 22, "wazuh_agent_status": 23,
 }
 
 PROTOCOL_MAP = {"tcp": 0, "udp": 1, "icmp": 2, "other": 3}
@@ -894,6 +895,8 @@ _EVENT_TO_CLASS = {
     "normal": "normal", "dns": "normal", "http": "normal",
     "https": "normal", "ntp": "normal", "smtp": "normal",
     "syscheck": "u2r", "rootcheck": "u2r", "sca": "probe", "localfile": "u2r",
+    "syslog": "normal", "file_tail": "normal", "wazuh_manager_log": "normal",
+    "wazuh_agent_status": "normal",
 }
 
 
