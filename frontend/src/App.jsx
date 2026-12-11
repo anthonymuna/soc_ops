@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useMemo } from 'react'
 import { 
   Shield, AlertTriangle, Database, Cpu, Search, Bell, LogOut, 
-  Settings, Layers, Map, Activity, Clock, FileText, Crosshair, ChevronDown, User as UserIcon, Brain, BarChart2, Menu, X
+  Settings, Layers, Map, Activity, Clock, FileText, Crosshair, ChevronDown, User as UserIcon, Brain, BarChart2, Menu, X, Target
 } from 'lucide-react'
 import { useSOC } from './hooks/useSOC'
 import { isLoggedIn, logout, getToken, updateUserCards, getUserProfile, refreshUserProfile } from './auth'
@@ -17,6 +17,7 @@ import CriticalThreats from './components/CriticalThreats'
 import ThreatHunting from './components/ThreatHunting'
 import PredictiveAnalysis from './components/PredictiveAnalysis'
 import CommandBrief from './components/CommandBrief'
+import Campaigns from './components/Campaigns'
 import ReportGenerator from './components/ReportGenerator'
 import SettingsView from './components/Settings'
 import ThreatMap from './components/ThreatMap'
@@ -29,6 +30,7 @@ import { getAgentName, getSrcIp, getDstIp, getAlertId } from './utils/fieldExtra
 
 const CONNECTORS = [
   { id: 'wazuh', label: 'Wazuh' },
+  { id: 'collector', label: 'Unit Collector' },
   // { id: 'fortisiem', label: 'FortiSIEM' },
   // { id: 'umbrella', label: 'Cisco Umbrella' },
   // { id: 'predictive_analysis', label: 'Predictive Analysis' },
@@ -286,6 +288,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
     { id: 'incidents', icon: <AlertTriangle className="w-4 h-4" />, label: 'Incidents' },
     { id: 'critical_threats', icon: <Shield className="w-4 h-4" />, label: 'Critical Threats' },
     { id: 'command_brief', icon: <Shield className="w-4 h-4" />, label: 'Command Brief' },
+    { id: 'campaigns', icon: <Target className="w-4 h-4" />, label: 'Campaigns' },
     { id: 'predictive_analysis', icon: <Brain className="w-4 h-4" />, label: 'Predictive Analysis' },
     { id: 'threat_intel', icon: <Activity className="w-4 h-4" />, label: 'Threat Intel' },
     { id: 'hunt', icon: <Crosshair className="w-4 h-4" />, label: 'Hunt' },
@@ -760,6 +763,10 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
             <CommandBrief onUnauth={onUnauth} />
           )}
 
+          {tab === 'campaigns' && (
+            <Campaigns onUnauth={onUnauth} />
+          )}
+
           {tab === 'predictive_analysis' && (
             <PredictiveAnalysis onUnauth={onUnauth} />
           )}
@@ -790,7 +797,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
             <SettingsView onUnauth={onUnauth} />
           )}
 
-          {tab !== 'dashboard' && tab !== 'incidents' && tab !== 'raw_logs' && tab !== 'map' && tab !== 'alerts' && tab !== 'threat_intel' && tab !== 'hunt' && tab !== 'command_brief' && tab !== 'predictive_analysis' && tab !== 'reports' && tab !== 'assets' && tab !== 'management' && tab !== 'settings' && (
+          {tab !== 'dashboard' && tab !== 'incidents' && tab !== 'raw_logs' && tab !== 'map' && tab !== 'alerts' && tab !== 'threat_intel' && tab !== 'hunt' && tab !== 'command_brief' && tab !== 'campaigns' && tab !== 'predictive_analysis' && tab !== 'reports' && tab !== 'assets' && tab !== 'management' && tab !== 'settings' && (
             <div className="flex items-center justify-center h-full text-slate-500 text-sm uppercase tracking-widest font-bold">
               {tab} view under construction
             </div>
