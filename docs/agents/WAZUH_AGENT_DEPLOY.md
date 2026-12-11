@@ -38,7 +38,9 @@ Point the unit firewall or syslog-ng at `udp://<collector-host>:5514`.
 
 ## 3. Site identity
 
-`NGAO_SITE_ID` must match a site registered in the Django reports/sites API. The analyst dashboard site selector then filters that unit.
+Set `NGAO_SITE_ID` to the site **name** shown in the dashboard site list (or that site's numeric id). The wazuh connector stamps the same value on every event it publishes. The analyst site filter matches either that stamp or agents already linked to the site in the asset registry.
+
+One collector process is one unit. Run another container with a different `NGAO_SITE_ID` for the next unit. Point it at the central Kafka broker.
 
 ## 4. Verify
 
@@ -48,3 +50,20 @@ curl -s http://localhost:8000/health
 ```
 
 New documents should appear in Elasticsearch under the `ngao-logs-*` indices within one scan cycle (15 seconds).
+
+## 5. Agent status, rule push, active response
+
+The connector publishes each agent's status to `soc.status.wazuh` every poll. The Campaigns view reads `ngao-wazuh-agents`.
+
+To push a custom rule once at connector start, drop XML in `wazuh_connector/rules/` and set:
+
+```bash
+WAZUH_RULE_FILE=/rules/local_rules.xml
+WAZUH_RESTART_ON_RULE_PUSH=false
+```
+
+Leave restart false unless you accept a manager restart. Active response stays off unless you set `WAZUH_ACTIVE_RESPONSE=true` on the responder and `DRY_RUN=false`. The command defaults to `firewall-drop` against all agents.
+
+## 6. Campaigns and TAXII
+
+Correlated source-IP campaigns are written to `ngao-campaigns` and shown on the Campaigns tab and the executive dashboard. To pull a STIX 2.1 collection, set `TAXII_SERVER_URL` and `TAXII_COLLECTION_ID`, then use Sync TAXII on the Campaigns tab or `python manage.py ingest_taxii`.
