@@ -153,6 +153,20 @@ export default function ExecutiveDashboard({ onUnauth }) {
           </div>
         </section>
       )}
+      {Array.isArray(data.indicator_hits) && data.indicator_hits.length > 0 && (
+        <section className="glass-panel rounded-lg p-5">
+          <div className="text-xs uppercase tracking-widest font-bold text-rose-300 mb-3">Indicator Hits</div>
+          <div className="grid gap-2">
+            {data.indicator_hits.slice(0, 5).map((row) => (
+              <div key={`${row.value}-${row.ml_detected_at}`} className="flex flex-wrap justify-between gap-2 text-sm border border-rose-500/20 rounded px-3 py-2">
+                <span className="font-mono text-rose-200">{row.value}</span>
+                <span className="text-slate-300">{row.field} · {row.ml_severity || 'alert'} · {row.site_id || 'unscoped'}</span>
+                <span className="text-slate-400">{row.indicator_name || row.source || 'TAXII'}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {error && (
         <div className="border border-rose-500/30 bg-rose-500/10 text-rose-300 rounded-lg p-3 text-sm">
           {error}
