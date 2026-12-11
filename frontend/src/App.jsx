@@ -764,7 +764,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
           )}
 
           {tab === 'campaigns' && (
-            <Campaigns onUnauth={onUnauth} />
+            <Campaigns onUnauth={onUnauth} site={selectedSite} />
           )}
 
           {tab === 'predictive_analysis' && (
