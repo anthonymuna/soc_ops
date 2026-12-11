@@ -184,3 +184,22 @@ class ThreatActorProfile(models.Model):
         return round(min(score, 100))
 
 
+
+
+class ThreatIndicator(models.Model):
+    """Indicator ingested from a STIX/TAXII collection."""
+    stix_id = models.CharField(max_length=256, unique=True)
+    indicator_type = models.CharField(max_length=64, default="indicator")
+    name = models.CharField(max_length=300, blank=True)
+    pattern = models.TextField(blank=True)
+    value = models.CharField(max_length=255, blank=True, db_index=True)
+    source = models.CharField(max_length=200, blank=True)
+    valid_from = models.DateTimeField(null=True, blank=True)
+    ingested_at = models.DateTimeField(auto_now=True)
+    raw = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-ingested_at"]
+
+    def __str__(self):
+        return self.value or self.name or self.stix_id
