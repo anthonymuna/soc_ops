@@ -12,28 +12,15 @@ done
 
 echo "Kafka is up. Creating topics..."
 
-kafka-topics --create \
-  --bootstrap-server localhost:9092 \
-  --topic soc.logs.wazuh \
-  --partitions 1 \
-  --replication-factor 1 \
-  --if-not-exists
-
-kafka-topics --create \
-  --bootstrap-server localhost:9092 \
-  --topic soc.logs.fortisiem \
-  --partitions 1 \
-  --replication-factor 1 \
-  --if-not-exists
-
-kafka-topics --create \
-  --bootstrap-server localhost:9092 \
-  --topic soc.logs.umbrella \
-  --partitions 1 \
-  --replication-factor 1 \
-  --if-not-exists
+for topic in soc.logs.wazuh soc.logs.fortisiem soc.logs.umbrella soc.logs.collector; do
+  kafka-topics --create \
+    --bootstrap-server localhost:9092 \
+    --topic "$topic" \
+    --partitions 1 \
+    --replication-factor 1 \
+    --if-not-exists
+done
 
 echo "Topics created. Waiting for Kafka to finish."
 
-# Wait for the Kafka broker process
 wait $KAFKA_PID
