@@ -16,6 +16,7 @@ import ThreatIntelligence from './components/ThreatIntelligence'
 import CriticalThreats from './components/CriticalThreats'
 import ThreatHunting from './components/ThreatHunting'
 import PredictiveAnalysis from './components/PredictiveAnalysis'
+import CommandBrief from './components/CommandBrief'
 import ReportGenerator from './components/ReportGenerator'
 import SettingsView from './components/Settings'
 import ThreatMap from './components/ThreatMap'
@@ -284,6 +285,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
     { id: 'dashboard', icon: <Layers className="w-4 h-4" />, label: 'Dashboard' },
     { id: 'incidents', icon: <AlertTriangle className="w-4 h-4" />, label: 'Incidents' },
     { id: 'critical_threats', icon: <Shield className="w-4 h-4" />, label: 'Critical Threats' },
+    { id: 'command_brief', icon: <Shield className="w-4 h-4" />, label: 'Command Brief' },
     { id: 'predictive_analysis', icon: <Brain className="w-4 h-4" />, label: 'Predictive Analysis' },
     { id: 'threat_intel', icon: <Activity className="w-4 h-4" />, label: 'Threat Intel' },
     { id: 'hunt', icon: <Crosshair className="w-4 h-4" />, label: 'Hunt' },
@@ -754,6 +756,10 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
             <ThreatIntelligence onUnauth={onUnauth} />
           )}
 
+          {tab === 'command_brief' && (
+            <CommandBrief onUnauth={onUnauth} />
+          )}
+
           {tab === 'predictive_analysis' && (
             <PredictiveAnalysis onUnauth={onUnauth} />
           )}
@@ -784,7 +790,7 @@ function Dashboard({ onLogout, onUnauth, canSwitchDashboards = false, currentVie
             <SettingsView onUnauth={onUnauth} />
           )}
 
-          {tab !== 'dashboard' && tab !== 'incidents' && tab !== 'raw_logs' && tab !== 'map' && tab !== 'alerts' && tab !== 'threat_intel' && tab !== 'hunt' && tab !== 'predictive_analysis' && tab !== 'reports' && tab !== 'assets' && tab !== 'management' && tab !== 'settings' && (
+          {tab !== 'dashboard' && tab !== 'incidents' && tab !== 'raw_logs' && tab !== 'map' && tab !== 'alerts' && tab !== 'threat_intel' && tab !== 'hunt' && tab !== 'command_brief' && tab !== 'predictive_analysis' && tab !== 'reports' && tab !== 'assets' && tab !== 'management' && tab !== 'settings' && (
             <div className="flex items-center justify-center h-full text-slate-500 text-sm uppercase tracking-widest font-bold">
               {tab} view under construction
             </div>
