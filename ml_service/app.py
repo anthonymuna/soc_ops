@@ -26,6 +26,7 @@ import schedule
 from confluent_kafka import Consumer, KafkaError
 
 from detector import AnomalyDetector
+from correlation_engine import correlate
 import report as report_gen
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -39,6 +40,16 @@ ALERT_INDEX       = os.getenv("ES_ALERT_INDEX", "ngao-ml-alerts")
 
 KAFKA_BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
 KAFKA_ENABLED = os.getenv("KAFKA_ENABLED", "true").lower() == "true"
+KAFKA_TOPICS = [
+    "soc.logs.wazuh",
+    "soc.logs.fortisiem",
+    "soc.logs.umbrella",
+    "soc.logs.collector",
+    "soc.status.wazuh",
+]
+CAMPAIGN_INDEX = os.getenv("ES_CAMPAIGN_INDEX", "ngao-campaigns")
+AGENT_INDEX = os.getenv("ES_AGENT_INDEX", "ngao-wazuh-agents")
+_last_campaign_sync = 0.0
 
 AUTH_USERNAME  = os.getenv("AUTH_USERNAME", "admin")
 AUTH_PASSWORD  = os.getenv("AUTH_PASSWORD", "admin")
@@ -198,9 +209,41 @@ def run_scan():
             for alert in filtered_alerts:
                 if alert.get("ml_severity") in ("critical", "high"):
                     _send_notification(alert)
+        _update_campaigns()
     except Exception as e:
         stats["scan_errors"] += 1
         logger.error(f"Scan error: {e}")
+
+
+
+def _update_campaigns():
+    """Persist IP-window campaigns built from recent ML alerts."""
+    global _last_campaign_sync
+    now_ts = time.time()
+    if now_ts - _last_campaign_sync < 30:
+        return
+    _last_campaign_sync = now_ts
+    since = (datetime.now(timezone.utc) - timedelta(hours=6)).isoformat()
+    try:
+        resp = es.search(
+            index=ALERT_INDEX,
+            body={
+                "query": {"range": {"ml_detected_at": {"gte": since}}},
+                "size": 500,
+                "sort": [{"ml_detected_at": {"order": "desc"}}],
+            },
+        )
+        alerts = [hit["_source"] for hit in resp["hits"]["hits"]]
+    except Exception as exc:
+        logger.warning(f"Campaign fetch skipped: {exc}")
+        return
+    updated = datetime.now(timezone.utc).isoformat()
+    for camp in correlate(alerts):
+        doc = {**camp, "updated_at": updated, "connector": "correlation"}
+        try:
+            es.index(index=CAMPAIGN_INDEX, id=str(camp["src_ip"]), document=doc)
+        except Exception as exc:
+            logger.warning(f"Campaign write failed: {exc}")
 
 
 def _kafka_consumer_thread():
@@ -218,7 +261,7 @@ def _kafka_consumer_thread():
     
     try:
         consumer = Consumer(conf)
-        consumer.subscribe(['soc.logs.wazuh', 'soc.logs.fortisiem', 'soc.logs.umbrella'])
+        consumer.subscribe(KAFKA_TOPICS)
         logger.info(f"Kafka consumer started. Subscribed to topics.")
     except Exception as e:
         logger.error(f"Failed to start Kafka consumer: {e}")
@@ -238,7 +281,11 @@ def _kafka_consumer_thread():
                 else:
                     try:
                         doc = json.loads(msg.value().decode('utf-8'))
-                        buffer.append(doc)
+                        if msg.topic() == "soc.status.wazuh":
+                            agent_key = str(doc.get("agent_id") or doc.get("agent_name") or "unknown")
+                            es.index(index=AGENT_INDEX, id=agent_key, document=doc)
+                        else:
+                            buffer.append(doc)
                     except Exception as e:
                         logger.error(f"Failed to parse Kafka message: {e}")
             
@@ -265,6 +312,7 @@ def _kafka_consumer_thread():
                 else:
                     logger.info("Model not trained yet — skipping Kafka batch anomaly check")
 
+                _update_campaigns()
                 buffer.clear()
                 last_flush = time.time()
                 
@@ -304,6 +352,23 @@ app.add_middleware(
 
 
 # --- Auth endpoints (public) ---
+
+@app.get("/campaigns")
+def list_campaigns(limit: int = 50):
+    try:
+        resp = es.search(
+            index=CAMPAIGN_INDEX,
+            body={
+                "query": {"match_all": {}},
+                "size": max(1, min(limit, 200)),
+                "sort": [{"event_count": {"order": "desc"}}],
+            },
+        )
+        return {"campaigns": [hit["_source"] for hit in resp["hits"]["hits"]]}
+    except Exception as exc:
+        logger.warning(f"Campaign list failed: {exc}")
+        return {"campaigns": []}
+
 
 @app.post("/auth/login")
 def login(req: LoginRequest):
