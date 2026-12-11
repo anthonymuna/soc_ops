@@ -35,6 +35,12 @@ ALIAS_NAME       = os.getenv("PFSENSE_ALIAS", "ngao_soc_blocklist")
 BLOCK_SEVERITIES = set(os.getenv("BLOCK_SEVERITIES", "critical,high").split(","))
 POLL_INTERVAL    = int(os.getenv("POLL_INTERVAL", "10"))
 DRY_RUN          = os.getenv("DRY_RUN", "true").lower() == "true"
+WAZUH_AR         = os.getenv("WAZUH_ACTIVE_RESPONSE", "false").lower() == "true"
+WAZUH_API_URL    = os.getenv("WAZUH_API_URL", "https://127.0.0.1:55000").rstrip("/")
+WAZUH_API_USER   = os.getenv("WAZUH_API_USER", "wazuh-wui")
+WAZUH_API_PASS   = os.getenv("WAZUH_API_PASS", "")
+WAZUH_AR_COMMAND = os.getenv("WAZUH_AR_COMMAND", "firewall-drop")
+_wazuh_token     = ""
 QWEN_API_URL     = os.getenv("QWEN_API_URL", "https://localhost/v1").rstrip('/')
 QWEN_API_KEY     = os.getenv("QWEN_API_KEY", "")
 
@@ -104,7 +110,75 @@ def _call_pfsense(ip: str, reason: str) -> bool:
         return False
 
 
-def _record_block(ip: str, alert: dict, pfsense_ok: bool) -> None:
+def _wazuh_headers() -> dict:
+    global _wazuh_token
+    if not WAZUH_API_PASS:
+        return {}
+    if not _wazuh_token:
+        try:
+            resp = requests.post(
+                f"{WAZUH_API_URL}/security/user/authenticate",
+                auth=(WAZUH_API_USER, WAZUH_API_PASS),
+                verify=False,
+                timeout=15,
+            )
+            resp.raise_for_status()
+            _wazuh_token = resp.json().get("data", {}).get("token", "")
+        except Exception as exc:
+            logger.warning(f"Wazuh auth for active response failed: {exc}")
+            return {}
+    return {"Authorization": f"Bearer {_wazuh_token}"} if _wazuh_token else {}
+
+
+def _wazuh_active_response(ip: str) -> bool:
+    """Ask the Wazuh manager to run an active response. Off unless WAZUH_ACTIVE_RESPONSE=true."""
+    global _wazuh_token
+    if not WAZUH_AR:
+        return False
+    if DRY_RUN:
+        logger.info(f"[DRY RUN] Would run Wazuh active-response {WAZUH_AR_COMMAND} against {ip}")
+        return False
+    headers = _wazuh_headers()
+    if not headers:
+        logger.warning("Wazuh active response skipped: no API credentials")
+        return False
+    body = {
+        "command": WAZUH_AR_COMMAND,
+        "arguments": [ip],
+        "alert": {"data": {"srcip": ip}},
+    }
+    try:
+        resp = requests.put(
+            f"{WAZUH_API_URL}/active-response",
+            params={"agents_list": "all"},
+            headers={**headers, "Content-Type": "application/json"},
+            json=body,
+            verify=False,
+            timeout=20,
+        )
+        if resp.status_code == 401:
+            _wazuh_token = ""
+            headers = _wazuh_headers()
+            if not headers:
+                return False
+            resp = requests.put(
+                f"{WAZUH_API_URL}/active-response",
+                params={"agents_list": "all"},
+                headers={**headers, "Content-Type": "application/json"},
+                json=body,
+                verify=False,
+                timeout=20,
+            )
+        if resp.status_code < 300:
+            logger.info(f"Wazuh active-response {WAZUH_AR_COMMAND} sent for {ip}")
+            return True
+        logger.warning(f"Wazuh active-response HTTP {resp.status_code}: {resp.text[:200]}")
+    except Exception as exc:
+        logger.error(f"Wazuh active-response failed: {exc}")
+    return False
+
+
+def _record_block(ip: str, alert: dict, pfsense_ok: bool, wazuh_ok: bool = False) -> None:
     record = {
         "blocked_ip": ip,
         "blocked_at": datetime.now(timezone.utc).isoformat(),
@@ -116,6 +190,7 @@ def _record_block(ip: str, alert: dict, pfsense_ok: bool) -> None:
         "dst_port": alert.get("dst_port"),
         "event_type": alert.get("event_type"),
         "pfsense_blocked": pfsense_ok,
+        "wazuh_active_response": wazuh_ok,
         "dry_run": DRY_RUN,
     }
     _block_log.insert(0, record)
@@ -239,11 +314,12 @@ def _process_alerts() -> None:
             logger.info(f"Qwen vetoed block action for {ip}")
             continue
 
+        wazuh_ok = _wazuh_active_response(ip)
         if DRY_RUN:
             logger.info(f"[DRY RUN] Would block {ip} — {reason}")
             _blocked_ips.add(ip)
             _stats["blocked"] += 1
-            _record_block(ip, alert, pfsense_ok=False)
+            _record_block(ip, alert, pfsense_ok=False, wazuh_ok=wazuh_ok)
         else:
             ok = _call_pfsense(ip, reason)
             if ok:
@@ -251,7 +327,7 @@ def _process_alerts() -> None:
                 _stats["blocked"] += 1
             else:
                 _stats["pfsense_errors"] += 1
-            _record_block(ip, alert, pfsense_ok=ok)
+            _record_block(ip, alert, pfsense_ok=ok, wazuh_ok=wazuh_ok)
 
 
 def _poll_loop() -> None:
@@ -278,7 +354,8 @@ def startup() -> None:
     t.start()
     logger.info(
         f"Responder started | poll={POLL_INTERVAL}s | dry_run={DRY_RUN} "
-        f"| severities={BLOCK_SEVERITIES} | pfsense={'configured' if PFSENSE_URL else 'NOT configured'}"
+        f"| severities={BLOCK_SEVERITIES} | pfsense={'configured' if PFSENSE_URL else 'NOT configured'} "
+        f"| wazuh_ar={WAZUH_AR}"
     )
 
 
@@ -287,6 +364,7 @@ def health() -> dict:
     return {
         "status": "ok",
         "dry_run": DRY_RUN,
+        "wazuh_active_response": WAZUH_AR,
         "pfsense_configured": bool(PFSENSE_URL and PFSENSE_API_KEY),
         "pfsense_url": PFSENSE_URL or None,
         "alias": ALIAS_NAME,
@@ -341,22 +419,23 @@ def post_block(req: BlockRequest) -> dict:
         "event_type": "programmatic_block"
     }
 
+    wazuh_ok = _wazuh_active_response(ip)
     if DRY_RUN:
         logger.info(f"[DRY RUN] Programmatic block would block {ip} — {reason}")
         _blocked_ips.add(ip)
         _stats["blocked"] += 1
-        _record_block(ip, alert_dummy, pfsense_ok=False)
+        _record_block(ip, alert_dummy, pfsense_ok=False, wazuh_ok=wazuh_ok)
         return {"success": True, "message": f"[DRY RUN] Would block {ip} — {reason}"}
     else:
         ok = _call_pfsense(ip, reason)
         if ok:
             _blocked_ips.add(ip)
             _stats["blocked"] += 1
-            _record_block(ip, alert_dummy, pfsense_ok=ok)
+            _record_block(ip, alert_dummy, pfsense_ok=ok, wazuh_ok=wazuh_ok)
             return {"success": True, "message": f"Blocked {ip} via pfSense"}
         else:
             _stats["pfsense_errors"] += 1
-            _record_block(ip, alert_dummy, pfsense_ok=ok)
+            _record_block(ip, alert_dummy, pfsense_ok=False, wazuh_ok=wazuh_ok)
             return {"success": False, "message": f"Failed to block {ip} via pfSense"}
 
 
