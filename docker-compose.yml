@@ -137,6 +137,11 @@ services:
       - WAZUH_ALERT_SOURCE=indexer
       - ES_HOST=http://elasticsearch:9200
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - NGAO_SITE_ID=${NGAO_SITE_ID:-}
+      - WAZUH_RULE_FILE=${WAZUH_RULE_FILE:-}
+      - WAZUH_RESTART_ON_RULE_PUSH=${WAZUH_RESTART_ON_RULE_PUSH:-false}
+    volumes:
+      - ./wazuh_connector/rules:/rules:ro
     networks:
       - ngao-net
     depends_on:
@@ -148,6 +153,30 @@ services:
         limits:
           memory: 512M
           cpus: '0.5'
+
+  ngao_collector:
+    build: ./collectors/ngao_collector
+    container_name: ngao-collector
+    environment:
+      - NGAO_SITE_ID=${NGAO_SITE_ID:-unit-local}
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - NGAO_LOG_TOPIC=soc.logs.collector
+      - SYSLOG_UDP_PORT=5514
+      - WATCH_FILE=${COLLECTOR_WATCH_FILE:-}
+      - POLL_SECONDS=2
+    ports:
+      - "${COLLECTOR_SYSLOG_PORT:-5514}:5514/udp"
+    networks:
+      - ngao-net
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.25'
 
   fortisiem_connector:
     build: ./fortisiem_connector
@@ -213,6 +242,8 @@ services:
       - ES_LOG_INDEX=ngao-logs-*
       - ES_FEEDBACK_INDEX=ngao-feedback
       - ES_BLOCK_INDEX=ngao-blocks
+      - ES_CAMPAIGN_INDEX=ngao-campaigns
+      - ES_AGENT_INDEX=ngao-wazuh-agents
       - ES_INDEX_PREFIX=ngao
       - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN}
     deploy:
@@ -278,6 +309,11 @@ services:
       - TWILIO_VERIFY_SERVICE_SID=${TWILIO_VERIFY_SERVICE_SID}
       - ES_INDEX_PREFIX=ngao
       - INTERNAL_API_TOKEN=${INTERNAL_API_TOKEN}
+      - TAXII_SERVER_URL=${TAXII_SERVER_URL:-}
+      - TAXII_API_ROOT=${TAXII_API_ROOT:-}
+      - TAXII_COLLECTION_ID=${TAXII_COLLECTION_ID:-}
+      - TAXII_USER=${TAXII_USER:-}
+      - TAXII_PASSWORD=${TAXII_PASSWORD:-}
     networks:
       - ngao-net
     depends_on:
@@ -319,6 +355,11 @@ services:
       - QWEN_MODEL=${QWEN_MODEL}
       - POLL_INTERVAL=10
       - DRY_RUN=${DRY_RUN:-true}
+      - WAZUH_ACTIVE_RESPONSE=${WAZUH_ACTIVE_RESPONSE:-false}
+      - WAZUH_API_URL=${WAZUH_API_URL:-https://127.0.0.1:55000}
+      - WAZUH_API_USER=${WAZUH_API_USER:-wazuh-wui}
+      - WAZUH_API_PASS=${WAZUH_API_PASS:-}
+      - WAZUH_AR_COMMAND=${WAZUH_AR_COMMAND:-firewall-drop}
       - ES_ALERT_INDEX=ngao-ml-alerts
       - ES_BLOCK_INDEX=ngao-blocks
     networks:
