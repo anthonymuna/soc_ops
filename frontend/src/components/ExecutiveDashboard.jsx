@@ -139,6 +139,20 @@ export default function ExecutiveDashboard({ onUnauth }) {
   return (
     <div className="space-y-6">
       <CommandBrief onUnauth={onUnauth} />
+      {Array.isArray(data.correlation_campaigns) && data.correlation_campaigns.length > 0 && (
+        <section className="glass-panel rounded-lg p-5">
+          <div className="text-xs uppercase tracking-widest font-bold text-cyan-300 mb-3">Correlated Campaigns</div>
+          <div className="grid gap-2">
+            {data.correlation_campaigns.slice(0, 4).map((row) => (
+              <div key={`${row.src_ip}-${row.window_start}`} className="flex flex-wrap justify-between gap-2 text-sm border border-cyan-500/20 rounded px-3 py-2">
+                <span className="font-mono text-cyan-200">{row.src_ip}</span>
+                <span className="text-slate-300">{row.event_count} events · {(row.techniques || []).slice(0, 3).join(', ') || 'unmapped'}</span>
+                <span className="text-amber-300">{Math.round((row.confidence || 0) * 100)}%</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {error && (
         <div className="border border-rose-500/30 bg-rose-500/10 text-rose-300 rounded-lg p-3 text-sm">
           {error}
