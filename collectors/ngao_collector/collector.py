@@ -35,6 +35,11 @@ def envelope(event_type, message, extra=None):
         "message": message,
         "severity": "info",
         "threat_category": "normal",
+        "protocol": "udp" if event_type == "syslog" else "other",
+        "bytes": len(message.encode("utf-8", errors="replace")),
+        "src_port": 0,
+        "dst_port": SYSLOG_PORT if event_type == "syslog" else 0,
+        "connection_count": 1,
     }
     if extra:
         doc.update(extra)
