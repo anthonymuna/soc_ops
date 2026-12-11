@@ -73,11 +73,6 @@ class LoginSerializer(serializers.Serializer):
     service_number = serializers.CharField()
     password = serializers.CharField(write_only=True)
 
-class Verify2FASerializer(serializers.Serializer):
-    service_number = serializers.CharField()
-    code = serializers.CharField()
-    method = serializers.ChoiceField(choices=['authenticator', 'sms', 'email'])
-
 class PasswordResetRequestSerializer(serializers.Serializer):
     email = serializers.EmailField()
 
