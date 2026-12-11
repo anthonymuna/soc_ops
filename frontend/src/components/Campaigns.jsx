@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Crosshair, RefreshCw, Radio, Shield } from 'lucide-react'
 import { fetchJson, ML_API } from '../hooks/useSOC'
 
-export default function Campaigns({ onUnauth }) {
+export default function Campaigns({ onUnauth, site = '' }) {
   const [campaigns, setCampaigns] = useState([])
   const [agents, setAgents] = useState([])
   const [indicators, setIndicators] = useState([])
+  const [hits, setHits] = useState([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
@@ -14,12 +15,14 @@ export default function Campaigns({ onUnauth }) {
   const load = useCallback(async () => {
     setLoading(true)
     try {
+      const siteQs = site ? `?site=${encodeURIComponent(site)}` : ''
       const [camp, agent, intel] = await Promise.all([
-        fetchJson(`${ML_API}/alerts/campaigns/`, onUnauth),
-        fetchJson(`${ML_API}/alerts/wazuh/agents/`, onUnauth),
+        fetchJson(`${ML_API}/alerts/campaigns/${siteQs}`, onUnauth),
+        fetchJson(`${ML_API}/alerts/wazuh/agents/${siteQs}`, onUnauth),
         fetchJson(`${ML_API}/alerts/ti/indicators/`, onUnauth),
       ])
       setCampaigns(camp.campaigns || [])
+      setHits(camp.indicator_hits || [])
       setAgents(agent.agents || [])
       setIndicators(intel.indicators || [])
       setError('')
@@ -28,7 +31,7 @@ export default function Campaigns({ onUnauth }) {
     } finally {
       setLoading(false)
     }
-  }, [onUnauth])
+  }, [onUnauth, site])
 
   useEffect(() => { load() }, [load])
 
@@ -103,6 +106,43 @@ export default function Campaigns({ onUnauth }) {
                     <td className="text-slate-400">{(row.sites || []).join(', ') || '—'}</td>
                     <td className="text-slate-300">{row.known_campaign || row.attacker_type || row.threat_level || '—'}</td>
                     <td className="text-right text-amber-300">{Math.round((row.confidence || 0) * 100)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="glass-panel rounded-lg p-4">
+        <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-cyan-300 mb-3">
+          <Shield className="w-4 h-4" /> Indicator hits
+        </div>
+        {hits.length === 0 ? (
+          <p className="text-sm text-slate-500">No live alert matches a stored indicator. Sync TAXII, then wait for a source or destination to overlap.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-[10px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="text-left py-2">Indicator</th>
+                  <th className="text-left">Seen as</th>
+                  <th className="text-left">Severity</th>
+                  <th className="text-left">Site</th>
+                  <th className="text-left">When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {hits.map((row) => (
+                  <tr key={`${row.value}-${row.field}-${row.ml_detected_at}`} className="border-t border-cyan-500/10">
+                    <td className="py-2">
+                      <div className="font-mono text-cyan-200">{row.value}</div>
+                      <div className="text-[11px] text-slate-500">{row.indicator_name || row.source || 'TAXII'}</div>
+                    </td>
+                    <td className="text-slate-300">{row.field}</td>
+                    <td className="uppercase text-amber-300 text-xs">{row.ml_severity || '—'}</td>
+                    <td className="text-slate-400">{row.site_id || '—'}</td>
+                    <td className="text-slate-400">{row.ml_detected_at ? new Date(row.ml_detected_at).toLocaleString() : '—'}</td>
                   </tr>
                 ))}
               </tbody>
