@@ -23,42 +23,13 @@ export async function loginStep1(service_number, password) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ service_number, password }),
   })
+  const data = await r.json().catch(() => ({}))
   if (!r.ok) {
-    const err = await r.json().catch(() => ({}))
-    throw new Error(err.error || err.detail || 'Login failed')
+    throw new Error(data.error || data.detail || 'Login failed')
   }
-  return await r.json()
-}
-
-export async function requestOTP(service_number, method) {
-  const r = await fetch('/api/auth/request-otp/', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ service_number, method }),
-  })
-  if (!r.ok) {
-    const err = await r.json().catch(() => ({}))
-    throw new Error(err.error || 'Failed to request OTP')
-  }
-  return await r.json()
-}
-
-export async function loginStep2(service_number, code, method) {
-  const r = await fetch('/api/auth/login-2fa/', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ service_number, code, method }),
-  })
-  if (!r.ok) {
-    const err = await r.json().catch(() => ({}))
-    throw new Error(err.error || 'Verification failed')
-  }
-  const data = await r.json()
   const token = data.access || data.token
-  setToken(token)
-  if (data.user) {
-    sessionStorage.setItem('s4_user', JSON.stringify(data.user))
-  }
+  if (token) setToken(token)
+  if (data.user) sessionStorage.setItem('s4_user', JSON.stringify(data.user))
   return data
 }
 
