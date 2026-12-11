@@ -35,6 +35,10 @@ POLL_INTERVAL        = int(os.getenv("POLL_INTERVAL", "30"))
 MANAGER_LOG_LIMIT    = int(os.getenv("MANAGER_LOG_LIMIT", "100"))
 ALERT_FETCH_MINUTES  = int(os.getenv("ALERT_FETCH_MINUTES", "2"))
 KAFKA_BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
+NGAO_SITE_ID = os.getenv("NGAO_SITE_ID", "")
+WAZUH_RULE_FILE = os.getenv("WAZUH_RULE_FILE", "")
+WAZUH_RESTART_ON_RULE_PUSH = os.getenv("WAZUH_RESTART_ON_RULE_PUSH", "false").lower() == "true"
+STATUS_TOPIC = "soc.status.wazuh"
 
 WAZUH_API_USER       = os.getenv("WAZUH_API_USER", "wazuh-wui")
 WAZUH_API_PASS       = os.getenv("WAZUH_API_PASS", "")
@@ -204,6 +208,7 @@ def build_manager_doc(entry: dict) -> dict:
         "mitre_ids":         [],
         "mitre_tactics":     [],
         "mitre_techniques":  [],
+        "site_id":           NGAO_SITE_ID,
         "raw":               entry
     }
 
@@ -274,6 +279,7 @@ def build_alert_doc(alert: dict, agent_map: dict) -> dict:
         "mitre_ids":         mitre_ids if isinstance(mitre_ids, list) else [mitre_ids],
         "mitre_tactics":     mitre_tacs if isinstance(mitre_tacs, list) else [mitre_tacs],
         "mitre_techniques":  mitre_tech if isinstance(mitre_tech, list) else [mitre_tech],
+        "site_id":           NGAO_SITE_ID,
         "raw":               alert
     }
 
@@ -292,6 +298,80 @@ def delivery_report(err, msg):
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
+
+
+def get_all_agents():
+    """All non-manager agents, any status. Used for the status board."""
+    data = wazuh_get("/agents", {"limit": 500})
+    if not data:
+        return []
+    return [a for a in data.get("affected_items", []) if a.get("id") != "000"]
+
+
+def publish_agent_status(producer, agents):
+    now = datetime.now(timezone.utc).isoformat()
+    for agent in agents:
+        os_info = agent.get("os") if isinstance(agent.get("os"), dict) else {}
+        doc = {
+            "@timestamp": now,
+            "ingested_at": now,
+            "source": "wazuh_api",
+            "connector": "wazuh",
+            "event_type": "wazuh_agent_status",
+            "site_id": NGAO_SITE_ID,
+            "agent_id": agent.get("id", ""),
+            "agent_name": agent.get("name", ""),
+            "agent_ip": agent.get("ip"),
+            "src_ip": agent.get("ip"),
+            "status": agent.get("status", ""),
+            "os_platform": os_info.get("platform", ""),
+            "os_version": os_info.get("version", ""),
+            "threat_category": "normal",
+            "protocol": "other",
+            "bytes": 0,
+            "src_port": 0,
+            "dst_port": 0,
+            "message": f"{agent.get('name', '')} {agent.get('status', '')}".strip(),
+        }
+        producer.produce(
+            STATUS_TOPIC,
+            key=str(agent.get("id") or "").encode(),
+            value=json.dumps(doc).encode(),
+            callback=delivery_report,
+        )
+
+
+def push_rule_file():
+    """Upload one local XML rule file when WAZUH_RULE_FILE is set. Restart is opt-in."""
+    if not WAZUH_RULE_FILE or not os.path.isfile(WAZUH_RULE_FILE):
+        return
+    if "Authorization" not in HEADERS and not get_wazuh_token():
+        logger.warning("Skipping rule push: Wazuh API is not authenticated")
+        return
+    filename = os.path.basename(WAZUH_RULE_FILE)
+    with open(WAZUH_RULE_FILE, "rb") as handle:
+        body = handle.read()
+    try:
+        resp = requests.put(
+            f"{WAZUH_API_URL}/rules/files/{filename}",
+            params={"overwrite": "true"},
+            data=body,
+            headers={**HEADERS, "Content-Type": "application/octet-stream"},
+            verify=False,
+            timeout=30,
+        )
+        logger.info("Wazuh rule push %s -> HTTP %s", filename, resp.status_code)
+        if resp.status_code < 300 and WAZUH_RESTART_ON_RULE_PUSH:
+            restart = requests.put(
+                f"{WAZUH_API_URL}/manager/restart",
+                headers=HEADERS,
+                verify=False,
+                timeout=60,
+            )
+            logger.info("Wazuh manager restart -> HTTP %s", restart.status_code)
+    except Exception as exc:
+        logger.error("Wazuh rule push failed: %s", exc)
+
 
 def main():
     logger.info("Starting Wazuh Connector v2 (agent-alert mode)…")
@@ -316,6 +396,8 @@ def main():
         logger.info("Authenticated with Wazuh API. total_agents=%s", total_agents)
     except Exception as exc:
         logger.warning("Wazuh API auth check failed (token may still work): %s", exc)
+
+    push_rule_file()
 
     producer = Producer({
         'bootstrap.servers': KAFKA_BOOTSTRAP_SERVERS,
@@ -352,6 +434,8 @@ def main():
         # ── 2. Agent alerts via Wazuh OpenSearch Indexer ─────────────────────
         agents     = get_active_agents()
         agent_map  = {a["id"]: a for a in agents}
+        status_agents = get_all_agents() or agents
+        publish_agent_status(producer, status_agents)
 
         alerts = []
         if WAZUH_ALERTS_ENABLED:
