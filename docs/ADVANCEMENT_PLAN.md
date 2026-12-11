@@ -23,4 +23,4 @@ Implementation proceeds in this order with incremental commits.
 
 - Phase 1 is on master: cyber theme, hybrid forecast, Command Brief on the analyst tab and the executive dashboard.
 - Phase 2: `soc.logs.collector` is created with the other topics, the ML service consumes it, and `ngao_collector` is a compose service. Site filters match `site_id` or assets linked to that site.
-- Phase 3: alerts that share a source IP inside an hour are stored as campaigns, joined to existing threat-actor profiles, and shown to analysts and commanders. TAXII ingest is optional. Wazuh agent status is published every poll. Rule push and active response are off until their env flags are set.
+- Phase 3: alerts that share a source IP inside an hour are stored as campaigns, joined to existing threat-actor profiles, and shown to analysts and commanders. Stored TAXII indicators are matched against live alert source and destination IPs. Wazuh agent status is published every poll. Rule push and active response are off until their env flags are set.
