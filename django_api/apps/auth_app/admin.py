@@ -45,7 +45,7 @@ class SOCUserAdmin(admin.ModelAdmin):
             'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions'),
         }),
         ('Important dates', {'fields': ('last_login', 'date_joined')}),
-        ('Security', {'fields': ('is_verified', 'totp_secret')}),
+        ('Security', {'fields': ('is_verified',)}),
         ('Dashboard Configuration', {'fields': ('visible_cards',)}),
     )
 
