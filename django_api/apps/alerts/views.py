@@ -617,6 +617,7 @@ class ExecutiveDashboardView(APIView):
             "top_threat_actors": top_actors_data,
             "connector_health": connector_health,
             "correlation_campaigns": _recent_campaigns(limit=8),
+            "indicator_hits": _indicator_hits(limit=5),
         })
 
     def _get_connector_health(self):
@@ -853,12 +854,91 @@ def _recent_campaigns(limit=20):
     return rows
 
 
+def _indicator_hits(limit=25, site=None):
+    """Alerts whose source or destination matches a stored STIX indicator value."""
+    from .models import ThreatIndicator
+
+    indicators = list(
+        ThreatIndicator.objects.exclude(value="").order_by("-ingested_at")[:300]
+    )
+    if not indicators:
+        return []
+    by_value = {}
+    for indicator in indicators:
+        by_value.setdefault(indicator.value, indicator)
+    values = list(by_value.keys())[:200]
+    index = getattr(settings, "ES_ALERT_INDEX", "ngao-ml-alerts")
+    try:
+        resp = es.search(
+            index=index,
+            body={
+                "query": {
+                    "bool": {
+                        "should": [
+                            {"terms": {"src_ip.keyword": values}},
+                            {"terms": {"dst_ip.keyword": values}},
+                        ],
+                        "minimum_should_match": 1,
+                    }
+                },
+                "size": max(1, min(int(limit), 100)),
+                "sort": [{"ml_detected_at": {"order": "desc"}}],
+            },
+        )
+        docs = [hit["_source"] for hit in resp["hits"]["hits"]]
+    except Exception as exc:
+        logger.warning("Indicator match query failed: %s", exc)
+        return []
+
+    keys = set()
+    if site:
+        keys, _names = _site_keys(site)
+    hits = []
+    for src in docs:
+        if keys and str(src.get("site_id") or "") not in keys:
+            continue
+        matched = None
+        for field in ("src_ip", "dst_ip"):
+            value = src.get(field)
+            if value in by_value:
+                matched = (field, by_value[value])
+                break
+        if not matched:
+            continue
+        field, indicator = matched
+        hits.append({
+            "value": indicator.value,
+            "field": field,
+            "indicator_name": indicator.name,
+            "indicator_type": indicator.indicator_type,
+            "source": indicator.source,
+            "src_ip": src.get("src_ip"),
+            "dst_ip": src.get("dst_ip"),
+            "ml_severity": src.get("ml_severity"),
+            "ml_detected_at": src.get("ml_detected_at"),
+            "site_id": src.get("site_id"),
+            "connector": src.get("connector"),
+        })
+    return hits
+
+
 class CampaignsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         limit = int(request.GET.get("limit", 50))
-        return Response({"campaigns": _recent_campaigns(limit=limit)})
+        site = request.GET.get("site")
+        rows = _recent_campaigns(limit=limit)
+        if site:
+            keys, _names = _site_keys(site)
+            rows = [
+                row for row in rows
+                if not row.get("sites") or keys.intersection({str(item) for item in row.get("sites") or []})
+            ]
+        return Response({
+            "campaigns": rows,
+            "indicator_hits": _indicator_hits(limit=limit, site=site),
+        })
 
 
 class WazuhAgentsView(APIView):
