@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react'
 import { Shield, Lock, User, AlertCircle, Cpu, Mail, Phone, QrCode, KeyRound, ArrowLeft, CheckCircle, XCircle } from 'lucide-react'
-import QRCode from 'react-qr-code'
-import { loginStep1, loginStep2, requestOTP, register, forgotPassword, validateResetToken, verifyPasswordResetCode, resetPassword } from '../auth'
+import { loginStep1, register, forgotPassword, validateResetToken, verifyPasswordResetCode, resetPassword } from '../auth'
 
 export default function LoginPage({ onLogin }) {
-  const [view, setView] = useState('login') // login, register, 2fa, register_success, forgot, verify_reset, reset
+  const [view, setView] = useState('login') // login, register, register_success, forgot, verify_reset, reset
   
   // Login State
   const [role, setRole] = useState('user')
@@ -18,12 +17,6 @@ export default function LoginPage({ onLogin }) {
     password: '', confirm_password: ''
   })
   const [registerResult, setRegisterResult] = useState(null)
-  
-  // 2FA State
-  const [availableMethods, setAvailableMethods] = useState([])
-  const [selectedMethod, setSelectedMethod] = useState('authenticator')
-  const [otpCode, setOtpCode] = useState('')
-  const [totpKey, setTotpKey] = useState('')
   
   // Forgot Password State
   const [resetIdentifier, setResetIdentifier] = useState('')
@@ -208,47 +201,12 @@ export default function LoginPage({ onLogin }) {
     setLoading(true)
     try {
       const result = await loginStep1(serviceNumber, password)
-      setAvailableMethods(result.available_methods || ['authenticator'])
-      setSelectedMethod(result.available_methods ? result.available_methods[0] : 'authenticator')
-      setTotpKey(result.totp_secret || '')
-      setView('2fa')
+      if (!result.access && !result.token) {
+        throw new Error('Login did not return a session')
+      }
+      onLogin()
     } catch (err) {
       setError(err.message || 'Invalid credentials')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function handleRequestOTP() {
-    setError('')
-    setSuccess('')
-    setLoading(true)
-    try {
-      await requestOTP(serviceNumber, selectedMethod)
-      setSuccess(`OTP sent via ${selectedMethod}`)
-    } catch (err) {
-      setError(err.message || 'Failed to send OTP')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function handleVerify2FA(e) {
-    e.preventDefault()
-    setError('')
-    setLoading(true)
-    try {
-      const result = await loginStep2(serviceNumber, otpCode, selectedMethod)
-      if (result.message === 'Account is verified.') {
-        setSuccess('Account is verified.')
-        setTimeout(() => {
-          onLogin()
-        }, 2000)
-      } else {
-        onLogin()
-      }
-    } catch (err) {
-      setError(err.message || 'Invalid OTP')
     } finally {
       setLoading(false)
     }
@@ -263,7 +221,6 @@ export default function LoginPage({ onLogin }) {
       const result = await register(regData)
       setRegisterResult(result)
       setServiceNumber(regData.service_number)
-      setSelectedMethod('authenticator')
       setView('register_success')
     } catch (err) {
       setError(err.message || 'Registration failed')
@@ -359,34 +316,6 @@ export default function LoginPage({ onLogin }) {
                 </button>
                 <button onClick={() => setView('register')} className="text-xs text-cyan-500 hover:text-cyan-400 transition-colors">
                   Register here
-                </button>
-              </div>
-            </>
-          )}
-
-          {/* 2FA VIEW */}
-          {view === '2fa' && (
-            <>
-              <h2 className="text-sm font-semibold text-cyan-400 uppercase tracking-widest mb-6 flex items-center gap-2">
-                <Shield className="w-4 h-4" /> Two-Factor Authentication
-              </h2>
-              <form onSubmit={handleVerify2FA} className="space-y-5">
-
-
-                <div>
-                  <label className="block text-xs text-cyan-400/70 uppercase tracking-wider mb-2 font-semibold">Enter Google Authenticator Code</label>
-                  <input type="text" value={otpCode} onChange={e => setOtpCode(e.target.value)} required
-                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg px-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 text-center tracking-widest text-lg font-mono"
-                         placeholder="000000" maxLength={6} />
-                </div>
-                <button type="submit" disabled={loading}
-                        className="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
-                  {loading ? 'Verifying...' : 'Verify & Login'}
-                </button>
-              </form>
-              <div className="mt-4 text-center">
-                <button onClick={() => setView('login')} className="text-xs text-slate-400 hover:text-slate-300 transition-colors">
-                  Cancel
                 </button>
               </div>
             </>
@@ -497,42 +426,11 @@ export default function LoginPage({ onLogin }) {
                 <Shield className="w-5 h-5" /> Registration Successful
               </h2>
               <p className="text-sm text-slate-300 mb-6">
-                Your account has been created. Please configure your 2FA now to complete registration.
+                {registerResult.message || 'Your account has been created. Confirm the email we sent, then sign in with your service number and password.'}
               </p>
-              
-              <div className="bg-white p-4 rounded-xl inline-block mb-2 shadow-lg">
-                <img src={registerResult.qr_code} alt="Authenticator QR Code" className="w-48 h-48" />
-              </div>
-
-              <div className="mb-4 bg-black/40 border border-cyan-500/20 p-2 rounded-lg text-center max-w-xs mx-auto">
-                 <p className="text-xs text-slate-400 mb-1">Or enter setup key manually:</p>
-                 <code className="text-cyan-400 font-mono tracking-widest text-sm block break-all">{registerResult.totp_secret}</code>
-              </div>
-              
-              <p className="text-xs text-cyan-400/70 uppercase tracking-wider font-semibold mb-2">
-                Pair Google Authenticator
-              </p>
-              <p className="text-sm text-slate-400 mb-6 px-4">
-                Scan this QR code with Google Authenticator. Then, enter the 6-digit code below to verify and log in.
-              </p>
-
-              <form onSubmit={handleVerify2FA} className="space-y-4 text-left">
-                <div>
-                  <input type="text" value={otpCode} onChange={e => setOtpCode(e.target.value)} required
-                         className="w-full bg-black/40 border border-cyan-500/20 rounded-lg px-3 py-3 text-sm text-cyan-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 text-center tracking-widest text-lg font-mono"
-                         placeholder="000000" maxLength={6} />
-                </div>
-                <button type="submit" disabled={loading}
-                        className="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
-                  {loading ? 'Verifying...' : 'Verify & Login'}
-                </button>
-              </form>
-              
-              <div className="mt-4 text-center">
-                <button onClick={() => setView('login')} className="text-xs text-slate-400 hover:text-slate-300 transition-colors">
-                  Skip for now & Return to Login
-                </button>
-              </div>
+              <button onClick={() => setView('login')} className="text-xs text-cyan-400 hover:text-cyan-300 transition-colors">
+                Return to Login
+              </button>
             </div>
           )}
 
