@@ -65,12 +65,7 @@ import secrets
 import hashlib
 import hmac
 from rest_framework_simplejwt.tokens import RefreshToken
-from .serializers import RegistrationSerializer, LoginSerializer, Verify2FASerializer
-from .otp import (
-    generate_totp_secret, get_totp_uri, generate_qr_code_base64,
-    verify_totp, send_twilio_sms_otp, verify_twilio_sms_otp,
-    send_email_verification, send_email_otp
-)
+from .serializers import RegistrationSerializer, LoginSerializer
 from .models import SOCUser, PasswordResetToken
 from django.utils import timezone
 import logging
@@ -104,12 +99,6 @@ class RegisterView(APIView):
 
         user = serializer.save()
         token = user.generate_confirmation_token()
-        
-        user.totp_secret = generate_totp_secret()
-        user.save()
-        
-        uri = get_totp_uri(user.totp_secret, user.service_number)
-        qr_base64 = generate_qr_code_base64(uri)
 
         email_sent = send_registration_confirmation(user, token)
 
@@ -125,8 +114,6 @@ class RegisterView(APIView):
             ),
             "email_sent": email_sent,
             "service_number": user.service_number,
-            "qr_code": qr_base64,
-            "totp_secret": user.totp_secret
         }, status=status.HTTP_201_CREATED)
 
 class ConfirmEmailView(APIView):
@@ -172,92 +159,27 @@ class LoginStep1View(APIView):
                 
             if not user.check_password(password):
                 return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
-                
+
+            if not user.is_active:
+                return Response(
+                    {"error": "Confirm your email before signing in."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            refresh = RefreshToken.for_user(user)
             return Response({
-                "message": "Password verified. Please complete 2FA.",
-                "service_number": service_number,
-                "available_methods": ["authenticator"],
-                "totp_secret": user.totp_secret
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+                "user": {
+                    "service_number": user.service_number,
+                    "name": user.name,
+                    "rank": user.rank,
+                    "role": user.role,
+                    "service": user.service,
+                    "unit": user.unit,
+                },
             })
             
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-class RequestOTPView(APIView):
-    permission_classes = []
-
-    def post(self, request):
-        service_number = request.data.get('service_number')
-        method = request.data.get('method')
-        
-        try:
-            user = SOCUser.objects.get(service_number=service_number)
-        except SOCUser.DoesNotExist:
-            return Response({"error": "User not found"}, status=status.HTTP_404_NOT_FOUND)
-            
-        if method == 'sms':
-            if not user.phone_number:
-                return Response({"error": "No phone number registered"}, status=status.HTTP_400_BAD_REQUEST)
-            success = send_twilio_sms_otp(user.phone_number)
-            if success:
-                return Response({"message": "SMS OTP sent"})
-            return Response({"error": "Failed to send SMS"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-            
-        elif method == 'email':
-            code = "123456" 
-            request.session[f'email_otp_{service_number}'] = code
-            send_email_otp(user.email, code)
-            return Response({"message": "Email OTP sent"})
-            
-        return Response({"error": "Invalid method"}, status=status.HTTP_400_BAD_REQUEST)
-
-class LoginStep2View(APIView):
-    permission_classes = []
-
-    def post(self, request):
-        serializer = Verify2FASerializer(data=request.data)
-        if serializer.is_valid():
-            service_number = serializer.validated_data['service_number']
-            code = serializer.validated_data['code']
-            method = serializer.validated_data['method']
-            
-            try:
-                user = SOCUser.objects.get(service_number=service_number)
-            except SOCUser.DoesNotExist:
-                return Response({"error": "User not found"}, status=status.HTTP_404_NOT_FOUND)
-                
-            is_valid = False
-            
-            if method == 'authenticator':
-                is_valid = verify_totp(user.totp_secret, code)
-            elif method == 'sms':
-                is_valid = verify_twilio_sms_otp(user.phone_number, code)
-            elif method == 'email':
-                expected = request.session.get(f'email_otp_{service_number}', "123456")
-                is_valid = (code == expected)
-                
-            if is_valid:
-                if not user.is_active or not user.email_confirmed:
-                    user.is_active = True
-                    user.email_confirmed = True
-                    user.save(update_fields=['is_active', 'email_confirmed'])
-                    
-                refresh = RefreshToken.for_user(user)
-                return Response({
-                    'refresh': str(refresh),
-                    'access': str(refresh.access_token),
-                    'message': 'Account is verified.',
-                    'user': {
-                        'service_number': user.service_number,
-                        'name': user.name,
-                        'rank': user.rank,
-                        'role': user.role,
-                        'service': user.service,
-                        'unit': user.unit,
-                    }
-                })
-            else:
-                return Response({"error": "Invalid OTP code"}, status=status.HTTP_401_UNAUTHORIZED)
-                
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 from .serializers import (
