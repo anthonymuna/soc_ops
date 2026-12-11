@@ -71,7 +71,7 @@ NGAO SOC is a decision-support system. Validate automated findings against sourc
 - Executive and scheduled reporting
 - Multi-site and connector filtering
 - AI assistance through NGAO Brain
-- Two-factor authentication and email password recovery
+- Email confirmation and email password recovery
 
 ---
 
@@ -103,7 +103,7 @@ Security data enters through configured connectors. Events are normalized, index
 
 ## 3. Getting started
 
-You need a current Chrome, Edge, Firefox, or Safari browser; network access to the deployment; an approved account; and access to its email and authenticator.
+You need a current Chrome, Edge, Firefox, or Safari browser; network access to the deployment; an approved account; and access to its email.
 
 The administrator supplies the deployment URL. A typical URL is:
 
@@ -117,10 +117,9 @@ Use HTTPS when available. Do not bypass certificate warnings unless directed by 
 
 1. Verify your service number, rank, unit, email, and phone details.
 2. Complete email verification.
-3. Enrol Google Authenticator and protect the setup key.
-4. Sign in and verify that you see the correct dashboard.
-5. Select the correct site before site-specific investigation.
-6. Review the unit's incident escalation and evidence-handling process.
+3. Sign in and verify that you see the correct dashboard.
+4. Select the correct site before site-specific investigation.
+5. Review the unit's incident escalation and evidence-handling process.
 
 ---
 
@@ -130,7 +129,7 @@ Use HTTPS when available. Do not bypass certificate warnings unless directed by 
 
 ![NGAO SOC desktop login screen](images/login-desktop.png)
 
-- **SOC Personnel** uses the normal platform login and two-factor authentication.
+- **SOC Personnel** uses the platform login with service number and password.
 - **System Admin** redirects approved administrators to the separate administration login.
 
 To sign in:
@@ -138,16 +137,14 @@ To sign in:
 1. Select **SOC Personnel**.
 2. Enter your service number and password.
 3. Select **Login**.
-4. Enter the six-digit Google Authenticator code.
-5. Select **Verify & Login**.
 
-If a valid code is rejected, set the device time to automatic and try the next code.
+There is no authenticator or SMS step. An inactive account must confirm its email before the password will be accepted.
 
 ### Register
 
 Select **Register here**, then provide full name, service number, rank, service, unit, email, phone number where requested, password, and confirmation. Executive access can be selected only by eligible senior ranks; other accounts default to SOC Analyst access.
 
-After registration, follow the email verification instructions. Scan the displayed QR code in Google Authenticator (or enter its setup key), enter the current code, and then sign in. Never share the QR code, setup key, password, or one-time code.
+After registration, open the confirmation email and activate the account, then sign in. Never share the password or reset code.
 
 ### Forgot password
 
@@ -448,7 +445,7 @@ On tablets/smaller laptops, use the header menu; connector and site selectors mo
 
 - Confirm the correct access level and use the service number, not display name.
 - Check Caps Lock and keyboard layout.
-- Set authenticator-device time to automatic and try the next code.
+- If the account is new, complete the email confirmation before trying again.
 - If unverified, complete email/account verification or contact an administrator.
 
 ### Password-reset email did not arrive
@@ -494,7 +491,7 @@ Use the support route designated by the system administrator or SOC lead. Use th
 ## 20. Security guidance
 
 - Use individual accounts and never share credentials.
-- Never disclose passwords, reset/authenticator codes, setup keys, API keys, or private keys.
+- Never disclose passwords, reset codes, API keys, or private keys.
 - Verify the application address before entering credentials.
 - Log out from shared or unattended devices.
 - Handle reports and screenshots according to classification.
@@ -509,7 +506,6 @@ Use the support route designated by the system administrator or SOC lead. Use th
 
 | Term | Definition |
 |---|---|
-| 2FA | A second authentication factor used after the password |
 | Anomaly | Activity differing from a learned or expected pattern |
 | C2 | Command-and-control communication |
 | Connector | Integration supplying security events |
